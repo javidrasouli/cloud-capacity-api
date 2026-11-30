@@ -26,27 +26,27 @@ type Config struct {
 	ServiceName        string
 	ServiceVersion     string
 	Environment        string
+	OTLPEndpoint       string
 	Log                logger.Config
 	WalletServiceURL   string
 	ResourceServiceURL string
+	RedisURL           string
 	DependencyTimeout  time.Duration
 	DependencyAttempts int
 	DependencyBackoff  time.Duration
 
 	ProvisionInterval      time.Duration
 	ProvisionBatchSize     int
-	ProvisionConcurrency   int
 	ProvisionTimeout       time.Duration
 	ProvisionLeaseDuration time.Duration
 	ProvisionRetryInitial  time.Duration
 	ProvisionRetryMax      time.Duration
 
-	ReconciliationEnabled     bool
-	ReconciliationDailyTime   string
-	ReconciliationInterval    time.Duration
-	ReconciliationBatchSize   int
-	ReconciliationConcurrency int
-	ReconciliationTimeout     time.Duration
+	ReconciliationEnabled   bool
+	ReconciliationDailyTime string
+	ReconciliationInterval  time.Duration
+	ReconciliationBatchSize int
+	ReconciliationTimeout   time.Duration
 }
 
 func Load() (Config, error) {
@@ -57,8 +57,10 @@ func Load() (Config, error) {
 		ServiceName:             env("SERVICE_NAME", "cloud-capacity-api"),
 		ServiceVersion:          env("SERVICE_VERSION", "dev"),
 		Environment:             env("DEPLOYMENT_ENVIRONMENT", "development"),
+		OTLPEndpoint:            strings.TrimSpace(os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT")),
 		WalletServiceURL:        strings.TrimSpace(os.Getenv("WALLET_SERVICE_URL")),
 		ResourceServiceURL:      strings.TrimSpace(os.Getenv("RESOURCE_SERVICE_URL")),
+		RedisURL:                strings.TrimSpace(os.Getenv("REDIS_URL")),
 		ReconciliationEnabled:   true,
 		ReconciliationDailyTime: env("RECONCILIATION_DAILY_TIME", "00:00"),
 	}
@@ -117,9 +119,6 @@ func Load() (Config, error) {
 	if cfg.ProvisionBatchSize, err = positiveInt("PROVISION_BATCH_SIZE", 20, 500); err != nil {
 		return Config{}, err
 	}
-	if cfg.ProvisionConcurrency, err = positiveInt("PROVISION_CONCURRENCY", 4, 64); err != nil {
-		return Config{}, err
-	}
 	if cfg.ReconciliationInterval, err = nonNegativeDuration("RECONCILIATION_INTERVAL", 0); err != nil {
 		return Config{}, err
 	}
@@ -127,9 +126,6 @@ func Load() (Config, error) {
 		return Config{}, err
 	}
 	if cfg.ReconciliationBatchSize, err = positiveInt("RECONCILIATION_BATCH_SIZE", 100, 1000); err != nil {
-		return Config{}, err
-	}
-	if cfg.ReconciliationConcurrency, err = positiveInt("RECONCILIATION_CONCURRENCY", 4, 64); err != nil {
 		return Config{}, err
 	}
 	if err := validateDailyTime(cfg.ReconciliationDailyTime); err != nil {
@@ -148,6 +144,12 @@ func Load() (Config, error) {
 		parsed, parseErr := url.Parse(rawURL)
 		if parseErr != nil || parsed.Scheme == "" || parsed.Host == "" || (parsed.Scheme != "http" && parsed.Scheme != "https") {
 			return Config{}, fmt.Errorf("%s must be an HTTP or HTTPS URL", key)
+		}
+	}
+	if cfg.RedisURL != "" {
+		parsed, parseErr := url.Parse(cfg.RedisURL)
+		if parseErr != nil || parsed.Host == "" || (parsed.Scheme != "redis" && parsed.Scheme != "rediss") {
+			return Config{}, errors.New("REDIS_URL must be a redis or rediss URL")
 		}
 	}
 	level := strings.ToUpper(env("LOG_LEVEL", "INFO"))

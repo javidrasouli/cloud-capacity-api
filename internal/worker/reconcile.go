@@ -4,16 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"sync"
 	"time"
 
+	"go.opentelemetry.io/otel/codes"
 	"go.uber.org/zap"
 
 	"github.com/javidrasouli/cloud-capacity-api/internal/model"
 	"github.com/javidrasouli/cloud-capacity-api/internal/ports"
 )
-
-const actorReconciliation = "reconciliation-worker"
 
 func (w *Workers) RunReconcile(ctx context.Context, log *zap.Logger) {
 	cfg := w.cfg.Reconcile
@@ -33,10 +31,8 @@ func (w *Workers) RunReconcile(ctx context.Context, log *zap.Logger) {
 		case <-ctx.Done():
 			return
 		case <-timer.C:
-			runCtx, cancel := context.WithTimeout(ctx, max(5*time.Minute, cfg.Timeout*time.Duration(cfg.BatchSize)))
-			checked, released, unknown, err := w.ProcessReconcile(runCtx)
+			checked, released, unknown, err := w.ProcessReconcile(ctx)
 			if ctx.Err() != nil {
-				cancel()
 				return
 			}
 			if err != nil {
@@ -46,7 +42,6 @@ func (w *Workers) RunReconcile(ctx context.Context, log *zap.Logger) {
 				log.Info("reconciliation",
 					zap.Int("checked", checked), zap.Int("released", released), zap.Int("unknown", unknown))
 			}
-			cancel()
 		}
 		timer.Stop()
 	}
@@ -57,11 +52,9 @@ func nextReconcileWait(cfg ReconcileConfig) time.Duration {
 		return cfg.Interval
 	}
 	now := time.Now().UTC()
-	hour, min := 0, 0
-	if _, err := fmt.Sscanf(cfg.DailyTime, "%d:%d", &hour, &min); err != nil {
-		hour, min = 0, 0
-	}
-	next := time.Date(now.Year(), now.Month(), now.Day(), hour, min, 0, 0, time.UTC)
+	var hour, minute int
+	fmt.Sscanf(cfg.DailyTime, "%d:%d", &hour, &minute)
+	next := time.Date(now.Year(), now.Month(), now.Day(), hour, minute, 0, 0, time.UTC)
 	if !next.After(now) {
 		next = next.Add(24 * time.Hour)
 	}
@@ -69,66 +62,52 @@ func nextReconcileWait(cfg ReconcileConfig) time.Duration {
 }
 
 func (w *Workers) ProcessReconcile(ctx context.Context) (checked, released, unknown int, err error) {
+	ctx, span := tracer.Start(ctx, "reconcile")
+	defer span.End()
+	defer func() {
+		w.metrics.AddReconcile(ctx, "released", released)
+		w.metrics.AddReconcile(ctx, "unknown", unknown)
+		if err != nil {
+			w.metrics.AddReconcile(ctx, "error", 1)
+			span.SetStatus(codes.Error, err.Error())
+		}
+	}()
+
 	cfg := w.cfg.Reconcile
 	afterID := ""
 	for {
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			return checked, released, unknown, errors.Join(err, ctxErr)
 		}
-		var page []model.Allocation
-		tx, txErr := w.allocations.BeginTx(ctx)
-		if txErr != nil {
-			return checked, released, unknown, errors.Join(err, txErr)
-		}
-		var listErr error
-		page, listErr = w.allocations.ListAllocatedPage(ctx, tx, afterID, cfg.BatchSize)
+
+		page, listErr := w.allocations.ListAllocatedPage(ctx, afterID, cfg.BatchSize)
 		if listErr != nil {
-			tx.Rollback()
 			return checked, released, unknown, errors.Join(err, listErr)
-		}
-		if commitErr := w.allocations.CommitTx(tx); commitErr != nil {
-			return checked, released, unknown, errors.Join(err, commitErr)
 		}
 		if len(page) == 0 {
 			return checked, released, unknown, err
 		}
 
-		type outcome struct {
-			released bool
-			unknown  bool
-			err      error
-		}
-		results := make([]outcome, len(page))
-		sem := make(chan struct{}, cfg.Concurrency)
-		var wg sync.WaitGroup
-		for i, alloc := range page {
-			i, alloc := i, alloc
-			wg.Add(1)
-			sem <- struct{}{}
-			go func() {
-				defer wg.Done()
-				defer func() { <-sem }()
-				itemCtx, cancel := context.WithTimeout(ctx, cfg.Timeout)
-				defer cancel()
-				rel, unk, itemErr := w.reconcileOne(itemCtx, alloc)
-				results[i] = outcome{released: rel, unknown: unk, err: itemErr}
-			}()
-		}
-		wg.Wait()
-		var failures []error
-		for _, r := range results {
-			if r.err != nil {
-				failures = append(failures, r.err)
+		for _, alloc := range page {
+			if ctxErr := ctx.Err(); ctxErr != nil {
+				return checked, released, unknown, errors.Join(err, ctxErr)
 			}
+
+			itemCtx, cancel := context.WithTimeout(ctx, cfg.Timeout)
+			rel, unk, itemErr := w.reconcileOne(itemCtx, alloc)
+			cancel()
 			checked++
-			if r.released {
+			if rel {
 				released++
 			}
-			if r.unknown {
+			if unk {
 				unknown++
 			}
+			if itemErr != nil {
+				err = errors.Join(err, itemErr)
+			}
 		}
-		err = errors.Join(append([]error{err}, failures...)...)
+
 		afterID = page[len(page)-1].ID
 		if len(page) < cfg.BatchSize {
 			return checked, released, unknown, err
@@ -137,13 +116,18 @@ func (w *Workers) ProcessReconcile(ctx context.Context) (checked, released, unkn
 }
 
 func (w *Workers) reconcileOne(ctx context.Context, alloc model.Allocation) (released, unknown bool, err error) {
-	looked, lookupErr := w.lookup.Lookup(ctx, ports.ResourceLookupRequest{
+	ctx, span := tracer.Start(ctx, "reconcile.allocation")
+	defer span.End()
+
+	lookupCtx, lookupSpan := tracer.Start(ctx, "reconcile.lookup")
+	looked, lookupErr := w.lookup.Lookup(lookupCtx, ports.ResourceLookupRequest{
 		AllocationID:       alloc.ID,
 		ExternalResourceID: alloc.ExternalResourceID,
 		CustomerID:         alloc.CustomerID,
 		ProductID:          alloc.ProductID,
 		RegionID:           alloc.RegionID,
 	})
+	lookupSpan.End()
 	if lookupErr != nil || looked.Outcome == ports.ResourceUnknown {
 		return false, true, nil
 	}
@@ -153,12 +137,14 @@ func (w *Workers) reconcileOne(ctx context.Context, alloc model.Allocation) (rel
 	if looked.Outcome != ports.ResourceNotFound {
 		return false, true, nil
 	}
-	result, rerr := w.releaser.Release(ctx, ports.LifecycleInput{
+	releaseCtx, releaseSpan := tracer.Start(ctx, "reconcile.release")
+	result, rerr := w.releaser.Release(releaseCtx, ports.LifecycleInput{
 		AllocationID:   alloc.ID,
 		CustomerID:     alloc.CustomerID,
 		IdempotencyKey: fmt.Sprintf("reconcile-release:%s", alloc.ID),
-		Call:           ports.Call{Actor: actorReconciliation},
+		Call:           ports.Call{Actor: ports.ActorReconciliation},
 	})
+	releaseSpan.End()
 	if rerr != nil {
 		return false, true, fmt.Errorf("release allocation %s: %w", alloc.ID, rerr)
 	}
@@ -166,11 +152,4 @@ func (w *Workers) reconcileOne(ctx context.Context, alloc model.Allocation) (rel
 		return false, true, fmt.Errorf("release allocation %s returned HTTP %d", alloc.ID, result.HTTPStatus)
 	}
 	return true, false, nil
-}
-
-func max(a, b time.Duration) time.Duration {
-	if a > b {
-		return a
-	}
-	return b
 }

@@ -5,9 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"math/rand/v2"
-	"sync"
 	"time"
 
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
 	"go.uber.org/zap"
 
 	"github.com/javidrasouli/cloud-capacity-api/internal/model"
@@ -59,40 +60,60 @@ func (w *Workers) ProcessProvisionBatch(ctx context.Context) (int, error) {
 		return 0, nil
 	}
 
-	sem := make(chan struct{}, cfg.Concurrency)
-	var wg sync.WaitGroup
-	failures := make([]error, len(claimed))
-	for i, alloc := range claimed {
-		i, alloc := i, alloc
-		wg.Add(1)
-		sem <- struct{}{}
-		go func() {
-			defer wg.Done()
-			defer func() { <-sem }()
-			itemCtx, cancel := context.WithTimeout(ctx, cfg.Timeout)
-			defer cancel()
-			if err := w.provisionOne(itemCtx, alloc); err != nil {
-				failures[i] = fmt.Errorf("provision allocation %s: %w", alloc.ID, err)
-			}
-		}()
+	processed := 0
+	var failures []error
+	for _, alloc := range claimed {
+		if err := ctx.Err(); err != nil {
+			return processed, errors.Join(append(failures, err)...)
+		}
+
+		itemCtx, cancel := context.WithTimeout(ctx, cfg.Timeout)
+		err := w.provisionOne(itemCtx, alloc)
+		cancel()
+		processed++
+		if err != nil {
+			failures = append(failures, fmt.Errorf("provision allocation %s: %w", alloc.ID, err))
+		}
 	}
-	wg.Wait()
-	return len(claimed), errors.Join(failures...)
+	return processed, errors.Join(failures...)
 }
 
-func (w *Workers) provisionOne(ctx context.Context, alloc model.Allocation) error {
+func (w *Workers) provisionOne(ctx context.Context, alloc model.Allocation) (err error) {
+	ctx, span := tracer.Start(ctx, "provision")
+	defer span.End()
+	span.SetAttributes(attribute.String("allocation.id", alloc.ID))
+
+	start := time.Now()
+	result := "error"
+	defer func() {
+		if err != nil {
+			result = "error"
+			span.RecordError(err)
+			span.SetStatus(codes.Error, err.Error())
+		}
+		w.metrics.RecordProvision(ctx, result, time.Since(start))
+	}()
+
 	leaseToken := alloc.LeaseToken
-	if looked, err := w.lookup.Lookup(ctx, ports.ResourceLookupRequest{
+	lookupCtx, lookupSpan := tracer.Start(ctx, "provision.lookup")
+	looked, lookupErr := w.lookup.Lookup(lookupCtx, ports.ResourceLookupRequest{
 		AllocationID:       alloc.ID,
 		ExternalResourceID: alloc.ExternalResourceID,
 		CustomerID:         alloc.CustomerID,
 		ProductID:          alloc.ProductID,
 		RegionID:           alloc.RegionID,
-	}); err == nil && looked.Outcome == ports.ResourceExists && looked.ExternalResourceID != "" {
-		return w.finalizeProvisioned(ctx, alloc.ID, leaseToken, looked.ExternalResourceID)
+	})
+	lookupSpan.End()
+	if lookupErr == nil && looked.Outcome == ports.ResourceExists && looked.ExternalResourceID != "" {
+		err = w.finalizeProvisioned(ctx, alloc.ID, leaseToken, looked.ExternalResourceID)
+		if err == nil {
+			result = "allocated"
+		}
+		return err
 	}
 
-	result, err := w.provisioner.Provision(ctx, ports.ProvisionRequest{
+	callCtx, callSpan := tracer.Start(ctx, "provision.call")
+	provisioned, provisionErr := w.provisioner.Provision(callCtx, ports.ProvisionRequest{
 		AllocationID: alloc.ID,
 		CustomerID:   alloc.CustomerID,
 		ProductID:    alloc.ProductID,
@@ -100,13 +121,28 @@ func (w *Workers) provisionOne(ctx context.Context, alloc model.Allocation) erro
 		Quantity:     alloc.Quantity,
 		Resources:    append([]model.Line(nil), alloc.Lines...),
 	})
-	if err == nil {
-		return w.finalizeProvisioned(ctx, alloc.ID, leaseToken, result.ExternalResourceID)
+	callSpan.End()
+	if provisionErr == nil {
+		err = w.finalizeProvisioned(ctx, alloc.ID, leaseToken, provisioned.ExternalResourceID)
+		if err == nil {
+			result = "allocated"
+		}
+		return err
 	}
-	return w.persistProvisionFailure(ctx, alloc, leaseToken, err)
+
+	if errors.Is(provisionErr, ports.ErrProvisionPermanent) {
+		result = "stopped"
+	} else {
+		result = "retry"
+	}
+	err = w.persistProvisionFailure(ctx, alloc, leaseToken, provisionErr)
+	return err
 }
 
 func (w *Workers) finalizeProvisioned(ctx context.Context, allocationID, leaseToken, externalID string) error {
+	ctx, span := tracer.Start(ctx, "provision.finalize")
+	defer span.End()
+
 	tx, err := w.allocations.BeginTx(ctx)
 	if err != nil {
 		return err
@@ -140,6 +176,9 @@ func (w *Workers) finalizeProvisioned(ctx context.Context, allocationID, leaseTo
 }
 
 func (w *Workers) persistProvisionFailure(ctx context.Context, alloc model.Allocation, leaseToken string, provErr error) error {
+	ctx, span := tracer.Start(ctx, "provision.failure")
+	defer span.End()
+
 	cfg := w.cfg.Provision
 	errMsg := provErr.Error()
 	permanent := errors.Is(provErr, ports.ErrProvisionPermanent)

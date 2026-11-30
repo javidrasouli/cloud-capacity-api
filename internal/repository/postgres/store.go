@@ -2,8 +2,14 @@ package postgres
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"time"
 
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/trace"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 
@@ -23,6 +29,9 @@ func Open(ctx context.Context, dsn string) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := traceDB(db); err != nil {
+		return nil, err
+	}
 	sqlDB, err := db.DB()
 	if err != nil {
 		return nil, err
@@ -34,6 +43,83 @@ func Open(ctx context.Context, dsn string) (*Store, error) {
 		return nil, err
 	}
 	return &Store{RepositoryBase: NewRepositoryBase(db)}, nil
+}
+
+func traceDB(db *gorm.DB) error {
+	tracer := otel.Tracer("github.com/javidrasouli/cloud-capacity-api/internal/repository/postgres")
+	start := func(name string) func(*gorm.DB) {
+		return func(tx *gorm.DB) {
+			parent := tx.Statement.Context
+			if parent == nil {
+				parent = context.Background()
+			}
+			ctx, span := tracer.Start(parent, name, trace.WithSpanKind(trace.SpanKindClient))
+			tx.InstanceSet("otel-parent", parent)
+			tx.InstanceSet("otel-span", span)
+			tx.Statement.Context = ctx
+		}
+	}
+	finish := func(tx *gorm.DB) {
+		if parent, ok := tx.InstanceGet("otel-parent"); ok {
+			if ctx, ok := parent.(context.Context); ok {
+				tx.Statement.Context = ctx
+			}
+		}
+		value, ok := tx.InstanceGet("otel-span")
+		if !ok {
+			return
+		}
+		span, ok := value.(trace.Span)
+		if !ok {
+			return
+		}
+		if tx.Statement.SQL.Len() > 0 {
+			span.SetAttributes(attribute.String("db.statement", tx.Statement.SQL.String()))
+		}
+		if tx.Error != nil && !errors.Is(tx.Error, gorm.ErrRecordNotFound) {
+			span.RecordError(tx.Error)
+			span.SetStatus(codes.Error, tx.Error.Error())
+		}
+		span.End()
+	}
+
+	if err := db.Callback().Create().Before("gorm:create").Register("otel:before:db.create", start("db.create")); err != nil {
+		return err
+	}
+	if err := db.Callback().Create().After("gorm:create").Register("otel:after:db.create", finish); err != nil {
+		return err
+	}
+	if err := db.Callback().Query().Before("gorm:query").Register("otel:before:db.query", start("db.query")); err != nil {
+		return err
+	}
+	if err := db.Callback().Query().After("gorm:query").Register("otel:after:db.query", finish); err != nil {
+		return err
+	}
+	if err := db.Callback().Update().Before("gorm:update").Register("otel:before:db.update", start("db.update")); err != nil {
+		return err
+	}
+	if err := db.Callback().Update().After("gorm:update").Register("otel:after:db.update", finish); err != nil {
+		return err
+	}
+	if err := db.Callback().Delete().Before("gorm:delete").Register("otel:before:db.delete", start("db.delete")); err != nil {
+		return err
+	}
+	if err := db.Callback().Delete().After("gorm:delete").Register("otel:after:db.delete", finish); err != nil {
+		return err
+	}
+	if err := db.Callback().Row().Before("gorm:row").Register("otel:before:db.row", start("db.row")); err != nil {
+		return err
+	}
+	if err := db.Callback().Row().After("gorm:row").Register("otel:after:db.row", finish); err != nil {
+		return err
+	}
+	if err := db.Callback().Raw().Before("gorm:raw").Register("otel:before:db.raw", start("db.raw")); err != nil {
+		return err
+	}
+	if err := db.Callback().Raw().After("gorm:raw").Register("otel:after:db.raw", finish); err != nil {
+		return err
+	}
+	return nil
 }
 
 func (s *Store) Close() error {
@@ -76,9 +162,12 @@ func (s *Store) ReadIdempotency(ctx context.Context, customerID, key string) (po
 }
 
 func (s *Store) ReadCustomerSnapshot(ctx context.Context, customerID string) (model.Customer, model.Contract, error) {
-	tx, err := s.BeginTx(ctx)
-	if err != nil {
-		return model.Customer{}, model.Contract{}, err
+	tx := s.DB.WithContext(ctx).Begin(&sql.TxOptions{
+		Isolation: sql.LevelRepeatableRead,
+		ReadOnly:  true,
+	})
+	if tx.Error != nil {
+		return model.Customer{}, model.Contract{}, tx.Error
 	}
 	defer tx.Rollback()
 
@@ -99,9 +188,12 @@ func (s *Store) ReadCustomerSnapshot(ctx context.Context, customerID string) (mo
 }
 
 func (s *Store) ReadCapacitySnapshot(ctx context.Context, f ports.CapacityFilter) (ports.CapacitySnapshot, error) {
-	tx, err := s.BeginTx(ctx)
-	if err != nil {
-		return ports.CapacitySnapshot{}, err
+	tx := s.DB.WithContext(ctx).Begin(&sql.TxOptions{
+		Isolation: sql.LevelRepeatableRead,
+		ReadOnly:  true,
+	})
+	if tx.Error != nil {
+		return ports.CapacitySnapshot{}, tx.Error
 	}
 	defer tx.Rollback()
 
@@ -120,10 +212,11 @@ func readAllocation(ctx context.Context, db *gorm.DB, customerID, allocationID s
 	type row struct {
 		AllocationRow
 		ProductCode string `gorm:"column:code"`
+		HoldDue     bool   `gorm:"column:hold_due"`
 	}
 	var r row
 	err := db.WithContext(ctx).Table("allocations a").
-		Select("a.*, p.code").
+		Select("a.*, p.code, (a.status = ? AND a.expires_at <= NOW()) AS hold_due", string(model.StatusHeld)).
 		Joins("JOIN products p ON p.id = a.product_id").
 		Where("a.id = ? AND a.customer_id = ?", allocationID, customerID).
 		First(&r).Error
@@ -134,17 +227,18 @@ func readAllocation(ctx context.Context, db *gorm.DB, customerID, allocationID s
 	if err != nil {
 		return ports.AllocationSnapshot{}, err
 	}
-	return ports.AllocationSnapshot{Allocation: alloc, ProductCode: r.ProductCode}, nil
+	return ports.AllocationSnapshot{Allocation: alloc, ProductCode: r.ProductCode, HoldDue: r.HoldDue}, nil
 }
 
 func readAllocationByClientRequest(ctx context.Context, db *gorm.DB, customerID, clientRequestID string) (ports.AllocationSnapshot, error) {
 	type row struct {
 		AllocationRow
 		ProductCode string `gorm:"column:code"`
+		HoldDue     bool   `gorm:"column:hold_due"`
 	}
 	var r row
 	err := db.WithContext(ctx).Table("allocations a").
-		Select("a.*, p.code").
+		Select("a.*, p.code, (a.status = ? AND a.expires_at <= NOW()) AS hold_due", string(model.StatusHeld)).
 		Joins("JOIN products p ON p.id = a.product_id").
 		Where("a.customer_id = ? AND a.client_request_id = ? AND a.client_request_id <> ''",
 			customerID, clientRequestID).
@@ -156,7 +250,7 @@ func readAllocationByClientRequest(ctx context.Context, db *gorm.DB, customerID,
 	if err != nil {
 		return ports.AllocationSnapshot{}, err
 	}
-	return ports.AllocationSnapshot{Allocation: alloc, ProductCode: r.ProductCode}, nil
+	return ports.AllocationSnapshot{Allocation: alloc, ProductCode: r.ProductCode, HoldDue: r.HoldDue}, nil
 }
 
 func readAllocationList(ctx context.Context, db *gorm.DB, filter ports.AllocationFilter) ([]ports.AllocationSnapshot, error) {

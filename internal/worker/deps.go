@@ -1,8 +1,13 @@
 package worker
 
 import (
+	"go.opentelemetry.io/otel"
+
 	"github.com/javidrasouli/cloud-capacity-api/internal/ports"
+	"github.com/javidrasouli/cloud-capacity-api/internal/telemetry"
 )
+
+var tracer = otel.Tracer("github.com/javidrasouli/cloud-capacity-api/internal/worker")
 
 type Workers struct {
 	allocations ports.AllocationRepository
@@ -12,6 +17,7 @@ type Workers struct {
 	lookup      ports.ResourceLookup
 	expirer     ports.HoldExpirer
 	releaser    ports.AllocationReleaser
+	metrics     *telemetry.Metrics
 	cfg         Config
 }
 
@@ -23,6 +29,7 @@ func New(
 	lookup ports.ResourceLookup,
 	expirer ports.HoldExpirer,
 	releaser ports.AllocationReleaser,
+	metrics *telemetry.Metrics,
 	cfg Config,
 ) *Workers {
 	return &Workers{
@@ -33,6 +40,7 @@ func New(
 		lookup:      lookup,
 		expirer:     expirer,
 		releaser:    releaser,
+		metrics:     metrics,
 		cfg:         cfg,
 	}
 }

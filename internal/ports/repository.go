@@ -33,10 +33,22 @@ type WalletAuthorization struct {
 	Quantity     int    `json:"quantity"`
 }
 
-// WalletAuthorizer performs a read-only balance eligibility check. It does not
-// debit, hold, settle, or refund funds.
+// WalletAuthorizer reserves a charge for a held allocation. It does not settle
+// or refund; the commit outcome is published separately.
 type WalletAuthorizer interface {
-	Authorize(context.Context, WalletAuthorization) (bool, error)
+	Reserve(context.Context, WalletAuthorization) (bool, error)
+}
+
+// WalletResult is the commit outcome published on the Redis channel.
+type WalletResult struct {
+	AllocationID string `json:"allocation_id"`
+	Outcome      string `json:"outcome"`
+}
+
+// WalletResultPublisher publishes one commit outcome. A publish failure must not
+// change the HTTP result of the commit that already finished.
+type WalletResultPublisher interface {
+	Publish(context.Context, WalletResult) error
 }
 
 type ProvisionRequest struct {
@@ -206,6 +218,8 @@ type AllocationFilter struct {
 type AllocationSnapshot struct {
 	Allocation  model.Allocation
 	ProductCode string
+	// HoldDue is status = held and expires_at <= database NOW().
+	HoldDue bool
 }
 
 type AllocationRepository interface {
@@ -222,7 +236,7 @@ type AllocationRepository interface {
 	// ListDueHolds returns overdue held allocations ordered by (expires_at, id).
 	// When after is non-nil, only rows strictly after that keyset cursor are returned,
 	// so a sweeper can skip poison holds without rediscovering them in the same run.
-	ListDueHolds(ctx context.Context, tx *gorm.DB, limit int, after *DueHold) ([]DueHold, error)
+	ListDueHolds(ctx context.Context, limit int, after *DueHold) ([]DueHold, error)
 	// ClaimPendingProvisioning locks a bounded batch of due committed allocations
 	// with FOR UPDATE SKIP LOCKED, assigns a new lease in SQL, and returns them.
 	ClaimPendingProvisioning(ctx context.Context, tx *gorm.DB, leaseDuration time.Duration, limit int) ([]model.Allocation, error)
@@ -230,7 +244,7 @@ type AllocationRepository interface {
 	MarkAllocated(ctx context.Context, tx *gorm.DB, id, leaseToken, externalID string) error
 	ScheduleProvisionRetry(ctx context.Context, tx *gorm.DB, id, leaseToken, errMsg string, retryAfter time.Duration) error
 	StopProvisionRetries(ctx context.Context, tx *gorm.DB, id, leaseToken, errMsg string) error
-	ListAllocatedPage(ctx context.Context, tx *gorm.DB, afterID string, limit int) ([]model.Allocation, error)
+	ListAllocatedPage(ctx context.Context, afterID string, limit int) ([]model.Allocation, error)
 	ExistsByClientRequest(ctx context.Context, tx *gorm.DB, customerID string, clientRequestID string) (bool, error)
 }
 

@@ -41,11 +41,11 @@ func New(rawURL string, httpClient *http.Client, attempts int, backoff time.Dura
 	return &Client{baseURL: baseURL, http: httpClient, attempts: attempts, backoff: backoff}, nil
 }
 
-func (c *Client) Authorize(ctx context.Context, in ports.WalletAuthorization) (bool, error) {
+func (c *Client) Reserve(ctx context.Context, in ports.WalletAuthorization) (bool, error) {
 	var out struct {
-		Approved bool `json:"approved"`
+		Reserved bool `json:"reserved"`
 	}
-	status, err := c.post(ctx, "/v1/wallet/authorize", in, &out)
+	status, err := c.post(ctx, "/v1/wallet/reservations", in, &out)
 	if err != nil {
 		return false, err
 	}
@@ -55,7 +55,7 @@ func (c *Client) Authorize(ctx context.Context, in ports.WalletAuthorization) (b
 	if status != http.StatusOK {
 		return false, fmt.Errorf("%w: wallet returned HTTP %d", ports.ErrDependencyUnavailable, status)
 	}
-	return out.Approved, nil
+	return out.Reserved, nil
 }
 
 func (c *Client) Provision(ctx context.Context, in ports.ProvisionRequest) (ports.ProvisionResult, error) {

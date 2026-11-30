@@ -207,7 +207,7 @@ func (h *AllocationHandler) ListEvents(c *gin.Context) {
 
 // Commit godoc
 // @Summary Commit a held allocation
-// @Description Converts an open hold into committed internal capacity after a wallet balance eligibility check outside any database transaction. External resource provisioning is asynchronous and is not awaited. Successful responses return status committed. Wallet decline is a sticky 422 wallet_declined. Successful replay returns current allocation state (committed or allocated).
+// @Description Converts an open hold into committed internal capacity after reserving a wallet charge outside any database transaction. External resource provisioning is asynchronous and is not awaited. Successful responses return status committed. Wallet decline is a sticky 422. Successful replay returns current allocation state (committed or allocated).
 // @Tags allocations
 // @Accept json
 // @Produce json
@@ -248,7 +248,7 @@ func (h *AllocationHandler) Cancel(c *gin.Context) { h.lifecycle(c, h.svc.Cancel
 
 // Release godoc
 // @Summary Release committed capacity
-// @Description Returns allocated capacity to internal pools after the trusted caller confirms the external resource was destroyed. Performs internal capacity accounting only; does not call an external deprovisioning API. Release of committed allocations still awaiting provisioning is rejected. Repeating a successful call is idempotent.
+// @Description Returns allocated capacity to internal pools after the trusted caller confirms the external resource was destroyed. Performs internal capacity accounting only; does not call an external deprovisioning API. Release of a committed allocation is limited to wallet, resource-service, reconciliation, and provisioning recovery. Repeating a successful call is idempotent.
 // @Tags allocations
 // @Accept json
 // @Produce json
@@ -265,6 +265,32 @@ func (h *AllocationHandler) Cancel(c *gin.Context) { h.lifecycle(c, h.svc.Cancel
 // @Failure 504 {object} dto.ErrorResponse
 // @Router /v1/allocations/{allocationID}/release [post]
 func (h *AllocationHandler) Release(c *gin.Context) { h.lifecycle(c, h.svc.Release) }
+
+// InternalRelease godoc
+// @Summary Release an allocation for an internal caller
+// @Description Same body and idempotency key as the customer release route. X-Actor must be wallet or resource-service. Those actors may release a committed allocation.
+// @Tags allocations
+// @Accept json
+// @Produce json
+// @Param allocationID path string true "Allocation ID"
+// @Param Idempotency-Key header string true "Idempotency key"
+// @Param X-Actor header string true "wallet or resource-service"
+// @Param request body dto.LifecycleRequest true "Owning customer"
+// @Success 200 {object} dto.AllocationResponse
+// @Failure 400 {object} dto.ErrorResponse
+// @Failure 403 {object} dto.ErrorResponse
+// @Failure 404 {object} dto.ErrorResponse
+// @Failure 409 {object} dto.ErrorResponse
+// @Failure 500 {object} dto.ErrorResponse
+// @Router /internal/allocations/{allocationID}/release [post]
+func (h *AllocationHandler) InternalRelease(c *gin.Context) {
+	actor := c.GetHeader("X-Actor")
+	if actor != ports.ActorWallet && actor != ports.ActorResourceService {
+		writeErr(c, h.log, model.ErrInternalActor)
+		return
+	}
+	h.lifecycle(c, h.svc.Release)
+}
 
 func (h *AllocationHandler) lifecycle(c *gin.Context, fn func(context.Context, ports.LifecycleInput) (ports.Result, error)) {
 	var body dto.LifecycleRequest

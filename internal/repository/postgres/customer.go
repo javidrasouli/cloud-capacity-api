@@ -273,7 +273,8 @@ func (r *CustomerRepository) Capacity(ctx context.Context, tx *gorm.DB, customer
 		})
 		out.ResourceUsed[kind] = row.Used
 	}
-	var row struct {
+
+	var quotas []struct {
 		Limit int `gorm:"column:limit_count"`
 		Used  int
 	}
@@ -281,15 +282,15 @@ func (r *CustomerRepository) Capacity(ctx context.Context, tx *gorm.DB, customer
 		Select("q.limit_count, COALESCE(u.count, 0) as used").
 		Joins("LEFT JOIN customer_product_usage u ON u.customer_id = q.customer_id AND u.product_id = q.product_id").
 		Where("q.customer_id = ? AND q.product_id = ?", customerID, productID).
-		Scan(&row).Error
+		Scan(&quotas).Error
 	if err != nil {
 		return out, err
 	}
-	if row.Limit > 0 || row.Used > 0 {
+	if len(quotas) == 1 {
 		out.Contract.ProductQuotas = append(out.Contract.ProductQuotas, model.ProductQuota{
-			ProductID: productID, Limit: row.Limit,
+			ProductID: productID, Limit: quotas[0].Limit,
 		})
-		out.ProductUsed = row.Used
+		out.ProductUsed = quotas[0].Used
 	}
 	return out, nil
 }

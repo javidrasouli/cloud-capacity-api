@@ -130,11 +130,11 @@ func (r *AllocationRepository) FindByClientRequest(ctx context.Context, tx *gorm
 	return allocFromRow(row)
 }
 
-func (r *AllocationRepository) ListDueHolds(ctx context.Context, tx *gorm.DB, limit int, after *ports.DueHold) ([]ports.DueHold, error) {
+func (r *AllocationRepository) ListDueHolds(ctx context.Context, limit int, after *ports.DueHold) ([]ports.DueHold, error) {
 	if limit <= 0 {
 		limit = 1
 	}
-	q := tx.WithContext(ctx).Model(&AllocationRow{}).
+	q := r.DB.WithContext(ctx).Model(&AllocationRow{}).
 		Select("id, expires_at").
 		Where("status = ? AND expires_at <= NOW()", string(model.StatusHeld))
 	if after != nil {
@@ -272,11 +272,11 @@ func (r *AllocationRepository) StopProvisionRetries(ctx context.Context, tx *gor
 	return nil
 }
 
-func (r *AllocationRepository) ListAllocatedPage(ctx context.Context, tx *gorm.DB, afterID string, limit int) ([]model.Allocation, error) {
+func (r *AllocationRepository) ListAllocatedPage(ctx context.Context, afterID string, limit int) ([]model.Allocation, error) {
 	if limit <= 0 {
 		limit = 1
 	}
-	q := tx.WithContext(ctx).Model(&AllocationRow{}).
+	q := r.DB.WithContext(ctx).Model(&AllocationRow{}).
 		Where("status = ?", string(model.StatusAllocated))
 	if afterID != "" {
 		q = q.Where("id > ?", afterID)

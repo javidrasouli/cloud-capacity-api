@@ -9,18 +9,24 @@ import (
 	"strconv"
 	"time"
 
+	"go.opentelemetry.io/otel"
 	"go.uber.org/zap"
 	"gorm.io/gorm"
 
 	"github.com/javidrasouli/cloud-capacity-api/internal/logger"
 	"github.com/javidrasouli/cloud-capacity-api/internal/model"
 	"github.com/javidrasouli/cloud-capacity-api/internal/ports"
+	"github.com/javidrasouli/cloud-capacity-api/internal/telemetry"
 )
+
+var tracer = otel.Tracer("github.com/javidrasouli/cloud-capacity-api/internal/usecase")
 
 type AllocationOptions struct {
 	IdempotencyTTL  time.Duration
 	HoldTTLOverride time.Duration
 	Wallet          ports.WalletAuthorizer
+	WalletResults   ports.WalletResultPublisher
+	Metrics         *telemetry.Metrics
 }
 
 type AllocationUseCase struct {
@@ -36,6 +42,8 @@ type AllocationUseCase struct {
 	idemTTL         time.Duration
 	holdOverride    time.Duration
 	wallet          ports.WalletAuthorizer
+	walletResults   ports.WalletResultPublisher
+	metrics         *telemetry.Metrics
 }
 
 func NewAllocationUseCase(
@@ -63,7 +71,29 @@ func NewAllocationUseCase(
 		idemTTL:         opt.IdempotencyTTL,
 		holdOverride:    opt.HoldTTLOverride,
 		wallet:          opt.Wallet,
+		walletResults:   opt.WalletResults,
+		metrics:         opt.Metrics,
 	}
+}
+
+func (uc *AllocationUseCase) recordAllocation(ctx context.Context, op string, res ports.Result, err error) {
+	uc.metrics.RecordAllocation(ctx, op, allocationResult(res, err))
+}
+
+func allocationResult(res ports.Result, err error) string {
+	if err != nil {
+		if _, ok := model.ClientError(err); ok {
+			return "rejected"
+		}
+		return "error"
+	}
+	if res.HTTPStatus >= 500 {
+		return "error"
+	}
+	if res.HTTPStatus >= 400 {
+		return "rejected"
+	}
+	return "success"
 }
 
 func (uc *AllocationUseCase) holdTTL(p model.Product) time.Duration {

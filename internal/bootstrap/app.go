@@ -11,15 +11,18 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 	"go.uber.org/zap"
 
 	"github.com/javidrasouli/cloud-capacity-api/internal/config"
 	"github.com/javidrasouli/cloud-capacity-api/internal/delivery/http/handler"
 	"github.com/javidrasouli/cloud-capacity-api/internal/delivery/http/router"
 	"github.com/javidrasouli/cloud-capacity-api/internal/integration/httpdep"
+	redispub "github.com/javidrasouli/cloud-capacity-api/internal/integration/redis"
 	"github.com/javidrasouli/cloud-capacity-api/internal/logger"
 	"github.com/javidrasouli/cloud-capacity-api/internal/ports"
 	"github.com/javidrasouli/cloud-capacity-api/internal/repository/postgres"
+	"github.com/javidrasouli/cloud-capacity-api/internal/telemetry"
 	"github.com/javidrasouli/cloud-capacity-api/internal/usecase"
 	"github.com/javidrasouli/cloud-capacity-api/internal/worker"
 	"github.com/javidrasouli/cloud-capacity-api/pkg/seed"
@@ -28,6 +31,25 @@ import (
 func Run(ctx context.Context, cfg config.Config) (err error) {
 	if err := logger.InitLogger(cfg.Log); err != nil {
 		return fmt.Errorf("logger: %w", err)
+	}
+
+	otelShutdown, metrics, err := telemetry.Setup(ctx, telemetry.Config{
+		ServiceName:    cfg.ServiceName,
+		ServiceVersion: cfg.ServiceVersion,
+		Environment:    cfg.Environment,
+		Endpoint:       cfg.OTLPEndpoint,
+	})
+	if err != nil {
+		return fmt.Errorf("telemetry: %w", err)
+	}
+	defer func() {
+		shutCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		err = errors.Join(err, otelShutdown(shutCtx))
+	}()
+
+	if cfg.OTLPEndpoint != "" {
+		logger.EnableOTLP(cfg.ServiceName)
 	}
 	log := logger.GetLogger()
 	defer log.Sync() //nolint:errcheck
@@ -42,6 +64,12 @@ func Run(ctx context.Context, cfg config.Config) (err error) {
 	if err != nil {
 		return err
 	}
+
+	walletResults, closeResults, err := openWalletResults(cfg, log)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, closeResults()) }()
 
 	allocations := postgres.NewAllocationRepository(store.DB)
 	idempotency := postgres.NewIdempotencyRepository(store.DB)
@@ -65,6 +93,8 @@ func Run(ctx context.Context, cfg config.Config) (err error) {
 			IdempotencyTTL:  cfg.IdempotencyTTL,
 			HoldTTLOverride: cfg.HoldTTLOverride,
 			Wallet:          wallet,
+			WalletResults:   walletResults,
+			Metrics:         metrics,
 		},
 	)
 
@@ -76,23 +106,22 @@ func Run(ctx context.Context, cfg config.Config) (err error) {
 		lookup,
 		allocationUC,
 		allocationUC,
+		metrics,
 		worker.Config{
 			Provision: worker.ProvisionConfig{
 				Interval:      cfg.ProvisionInterval,
 				BatchSize:     cfg.ProvisionBatchSize,
-				Concurrency:   cfg.ProvisionConcurrency,
 				Timeout:       cfg.ProvisionTimeout,
 				LeaseDuration: cfg.ProvisionLeaseDuration,
 				RetryInitial:  cfg.ProvisionRetryInitial,
 				RetryMax:      cfg.ProvisionRetryMax,
 			},
 			Reconcile: worker.ReconcileConfig{
-				Enabled:     cfg.ReconciliationEnabled,
-				DailyTime:   cfg.ReconciliationDailyTime,
-				Interval:    cfg.ReconciliationInterval,
-				BatchSize:   cfg.ReconciliationBatchSize,
-				Concurrency: cfg.ReconciliationConcurrency,
-				Timeout:     cfg.ReconciliationTimeout,
+				Enabled:   cfg.ReconciliationEnabled,
+				DailyTime: cfg.ReconciliationDailyTime,
+				Interval:  cfg.ReconciliationInterval,
+				BatchSize: cfg.ReconciliationBatchSize,
+				Timeout:   cfg.ReconciliationTimeout,
 			},
 			Sweep: worker.SweepConfig{
 				Interval: cfg.SweepInterval,
@@ -121,7 +150,7 @@ func Run(ctx context.Context, cfg config.Config) (err error) {
 	sweepCtx, cancelSweep := context.WithTimeout(ctx, cfg.SweepTimeout)
 	expired, sweepErr := workers.Sweep(sweepCtx, cfg.SweepLimit)
 	cancelSweep()
-	if sweepErr != nil && !worker.IsSweepMaintenance(sweepErr) {
+	if sweepErr != nil {
 		return fmt.Errorf("startup sweep: %w", sweepErr)
 	}
 	if expired > 0 {
@@ -142,6 +171,7 @@ func Run(ctx context.Context, cfg config.Config) (err error) {
 			adminHandler,
 			healthHandler,
 			log,
+			metrics,
 			router.Timeouts{
 				Request: cfg.RequestTimeout,
 				Sweep:   cfg.SweepTimeout,
@@ -214,9 +244,13 @@ func Run(ctx context.Context, cfg config.Config) (err error) {
 
 type approvingWallet struct{}
 
-func (approvingWallet) Authorize(context.Context, ports.WalletAuthorization) (bool, error) {
+func (approvingWallet) Reserve(context.Context, ports.WalletAuthorization) (bool, error) {
 	return true, nil
 }
+
+type noopWalletResults struct{}
+
+func (noopWalletResults) Publish(context.Context, ports.WalletResult) error { return nil }
 
 type acceptingResource struct{}
 
@@ -233,7 +267,10 @@ func (acceptingResource) Lookup(_ context.Context, req ports.ResourceLookupReque
 }
 
 func dependencies(cfg config.Config) (ports.WalletAuthorizer, ports.ResourceProvisioner, ports.ResourceLookup, error) {
-	client := &http.Client{Timeout: cfg.DependencyTimeout}
+	client := &http.Client{
+		Timeout:   cfg.DependencyTimeout,
+		Transport: otelhttp.NewTransport(http.DefaultTransport),
+	}
 
 	var wallet ports.WalletAuthorizer = approvingWallet{}
 	if cfg.WalletServiceURL != "" {
@@ -257,6 +294,18 @@ func dependencies(cfg config.Config) (ports.WalletAuthorizer, ports.ResourceProv
 	}
 
 	return wallet, provisioner, lookup, nil
+}
+
+func openWalletResults(cfg config.Config, log *zap.Logger) (ports.WalletResultPublisher, func() error, error) {
+	if cfg.RedisURL == "" {
+		return noopWalletResults{}, func() error { return nil }, nil
+	}
+
+	publisher, err := redispub.New(cfg.RedisURL, log, cfg.DependencyTimeout)
+	if err != nil {
+		return nil, nil, fmt.Errorf("redis: %w", err)
+	}
+	return publisher, publisher.Close, nil
 }
 
 func maxDuration(a, b time.Duration) time.Duration {

@@ -202,7 +202,7 @@ var (
 		ErrorCode: 147, StatusCode: http.StatusUnprocessableEntity,
 	}
 	ErrWalletDeclined = ErrorType{
-		EN: "Wallet did not authorize this product", FA: "کیف پول این محصول را تأیید نکرد",
+		EN: "Wallet did not reserve a charge for this allocation", FA: "کیف پول شارژ این تخصیص را رزرو نکرد",
 		ErrorCode: 148, StatusCode: http.StatusUnprocessableEntity,
 	}
 	ErrPoolNotConfigured = ErrorType{
@@ -344,6 +344,10 @@ var (
 	ErrInternalServerError = ErrorType{
 		EN: "Internal server error", FA: "خطای داخلی سرور",
 		ErrorCode: 183, StatusCode: http.StatusInternalServerError,
+	}
+	ErrInternalActor = ErrorType{
+		EN: "This actor cannot release an allocation", FA: "این فراخواننده نمی‌تواند تخصیص را آزاد کند",
+		ErrorCode: 184, StatusCode: http.StatusForbidden,
 	}
 )
 

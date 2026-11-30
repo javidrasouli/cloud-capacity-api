@@ -12,13 +12,18 @@ import (
 	"github.com/javidrasouli/cloud-capacity-api/internal/ports"
 )
 
-func (uc *AllocationUseCase) RequestCapacity(ctx context.Context, in ports.ReserveInput) (ports.Result, error) {
+func (uc *AllocationUseCase) RequestCapacity(ctx context.Context, in ports.ReserveInput) (res ports.Result, err error) {
+	defer func() { uc.recordAllocation(ctx, "create", res, err) }()
+
 	return retry(ctx, func() (ports.Result, error) {
 		return uc.requestOnce(ctx, in)
 	})
 }
 
 func (uc *AllocationUseCase) requestOnce(ctx context.Context, in ports.ReserveInput) (ports.Result, error) {
+	ctx, span := tracer.Start(ctx, "reserve")
+	defer span.End()
+
 	hash, err := hashOf(requestIdentity{
 		V:               1,
 		Op:              "reserve",
@@ -115,6 +120,9 @@ func (uc *AllocationUseCase) replayExistingRequest(
 }
 
 func (uc *AllocationUseCase) reserveNew(ctx context.Context, tx *gorm.DB, rec ports.IdempotencyRecord, in ports.ReserveInput) (ports.Result, error) {
+	ctx, span := tracer.Start(ctx, "reserve.capacity")
+	defer span.End()
+
 	if _, err := uc.customersRepo.Lock(ctx, tx, in.CustomerID); err != nil {
 		if errors.Is(err, ports.ErrNotFound) {
 			return ports.Result{}, model.ErrCustomerNotFound

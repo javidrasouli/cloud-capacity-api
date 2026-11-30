@@ -5,7 +5,6 @@ import "time"
 type ProvisionConfig struct {
 	Interval      time.Duration
 	BatchSize     int
-	Concurrency   int
 	Timeout       time.Duration
 	LeaseDuration time.Duration
 	RetryInitial  time.Duration
@@ -13,12 +12,11 @@ type ProvisionConfig struct {
 }
 
 type ReconcileConfig struct {
-	Enabled     bool
-	DailyTime   string
-	Interval    time.Duration
-	BatchSize   int
-	Concurrency int
-	Timeout     time.Duration
+	Enabled   bool
+	DailyTime string
+	Interval  time.Duration
+	BatchSize int
+	Timeout   time.Duration
 }
 
 type SweepConfig struct {

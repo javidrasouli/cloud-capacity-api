@@ -55,12 +55,16 @@ func Boundary(log *zap.Logger, next http.Handler) http.Handler {
 			if status == 0 {
 				status = http.StatusOK
 			}
-			reqLog.Info("http",
+			fields := []zap.Field{
 				zap.String("method", r.Method),
 				zap.String("path", r.URL.Path),
 				zap.Int("status", status),
 				zap.Int64("duration_ms", time.Since(start).Milliseconds()),
-			)
+			}
+			if traceID := writer.Header().Get("X-Trace-Id"); traceID != "" {
+				fields = append(fields, zap.String("trace_id", traceID))
+			}
+			reqLog.Info("http", fields...)
 		}()
 		next.ServeHTTP(writer, r)
 	})

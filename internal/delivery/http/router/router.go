@@ -13,6 +13,7 @@ import (
 
 	"github.com/javidrasouli/cloud-capacity-api/internal/delivery/http/handler"
 	"github.com/javidrasouli/cloud-capacity-api/internal/delivery/http/middleware"
+	"github.com/javidrasouli/cloud-capacity-api/internal/telemetry"
 )
 
 type Timeouts struct {
@@ -25,9 +26,11 @@ func New(
 	adminHandler *handler.AdminHandler,
 	healthHandler *handler.HealthHandler,
 	log *zap.Logger,
+	metrics *telemetry.Metrics,
 	timeouts Timeouts,
 ) http.Handler {
 	engine := gin.New()
+	engine.Use(middleware.Telemetry(metrics))
 	engine.Use(middleware.ErrorHandler())
 	engine.RedirectTrailingSlash = false
 	engine.HandleMethodNotAllowed = true
@@ -80,6 +83,7 @@ func New(
 	adminRoutes.GET("/customers/:customerID", adminHandler.GetCustomer)
 	adminRoutes.PUT("/customers/:customerID/contract", adminHandler.PutContract)
 	engine.POST("/v1/admin/sweep", middleware.Timeout(timeouts.Sweep), adminHandler.Sweep)
+	engine.POST("/internal/allocations/:allocationID/release", middleware.Timeout(timeouts.Request), allocationHandler.InternalRelease)
 
 	return middleware.Boundary(log, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		escaped := r.URL.EscapedPath()

@@ -15,6 +15,9 @@ func (uc *AllocationUseCase) ExpireDueHold(ctx context.Context, id string) (bool
 }
 
 func (uc *AllocationUseCase) expireByIDOnce(ctx context.Context, id string, call ports.Call) (bool, error) {
+	ctx, span := tracer.Start(ctx, "sweep.expire")
+	defer span.End()
+
 	var expired bool
 	tx, err := uc.allocationsRepo.BeginTx(ctx)
 	if err != nil {

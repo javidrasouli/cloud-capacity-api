@@ -42,6 +42,7 @@ func writeErr(c *gin.Context, log *zap.Logger, err error) {
 	}
 	if errors.Is(err, context.DeadlineExceeded) || errors.Is(c.Request.Context().Err(), context.DeadlineExceeded) {
 		reqLog.Warn("request timed out", zap.Error(err))
+		middleware.RecordAPIError(c, model.ErrRequestTimeout)
 		writeCatalog(w, model.ErrRequestTimeout, lang)
 		return
 	}
@@ -52,6 +53,7 @@ func writeErr(c *gin.Context, log *zap.Logger, err error) {
 		errors.Is(err, ports.ErrDependencyUnavailable) {
 		reqLog.Warn("transaction retry exhausted", zap.Error(err))
 		w.Header().Set("Retry-After", "1")
+		middleware.RecordAPIError(c, model.ErrServiceBusy)
 		writeCatalog(w, model.ErrServiceBusy, lang)
 		return
 	}
@@ -59,6 +61,7 @@ func writeErr(c *gin.Context, log *zap.Logger, err error) {
 	if !model.IsCustomError(err) {
 		reqLog.Error("request failed", zap.Error(err))
 	}
+	middleware.RecordAPIError(c, err)
 	resp, status := model.GetErrorResponse(err, lang)
 	writeJSON(w, status, resp)
 }

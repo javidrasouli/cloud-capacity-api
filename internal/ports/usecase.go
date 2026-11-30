@@ -56,6 +56,15 @@ type AllocationReleaser interface {
 	Release(ctx context.Context, in LifecycleInput) (Result, error)
 }
 
+// ActorReconciliation may release a committed allocation after lookup reports it missing.
+const ActorReconciliation = "reconciliation-worker"
+
+// ActorWallet and ActorResourceService may release a committed allocation.
+const (
+	ActorWallet          = "wallet"
+	ActorResourceService = "resource-service"
+)
+
 type Call struct {
 	Actor     string
 	RequestID string

@@ -4,6 +4,7 @@ import (
 	"os"
 	"time"
 
+	"go.opentelemetry.io/contrib/bridges/otelzap"
 	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"
 	"gopkg.in/natefinch/lumberjack.v2"
@@ -93,6 +94,16 @@ func InitLogger(config Config) error {
 
 func GetLogger() *zap.Logger {
 	return defaultLogger
+}
+
+func EnableOTLP(serviceName string) {
+	if defaultLogger == nil {
+		return
+	}
+	core := otelzap.NewCore(serviceName)
+	defaultLogger = defaultLogger.WithOptions(zap.WrapCore(func(existing zapcore.Core) zapcore.Core {
+		return zapcore.NewTee(existing, core)
+	}))
 }
 
 func WithRequestContext(base *zap.Logger, requestID, action string) *zap.Logger {

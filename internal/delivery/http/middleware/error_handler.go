@@ -16,7 +16,9 @@ func ErrorHandler() gin.HandlerFunc {
 		if !ok || lang == "" {
 			lang = "fa"
 		}
-		errorResponse, status := model.GetErrorResponse(c.Errors.Last().Err, lang)
+		err := c.Errors.Last().Err
+		RecordAPIError(c, err)
+		errorResponse, status := model.GetErrorResponse(err, lang)
 		c.JSON(status, errorResponse)
 	}
 }

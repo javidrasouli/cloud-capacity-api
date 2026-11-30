@@ -38,6 +38,9 @@ func NewAdminUseCase(
 }
 
 func (uc *AdminUseCase) Sweep(ctx context.Context, limit int) (int, error) {
+	ctx, span := tracer.Start(ctx, "admin.sweep")
+	defer span.End()
+
 	n, err := uc.sweeper.Sweep(ctx, limit)
 	if err != nil {
 		return n, repoError(err, "sweep expired holds")
@@ -47,6 +50,9 @@ func (uc *AdminUseCase) Sweep(ctx context.Context, limit int) (int, error) {
 }
 
 func (uc *AdminUseCase) CreateRegion(ctx context.Context, region model.Region) (model.Region, error) {
+	ctx, span := tracer.Start(ctx, "admin.createRegion")
+	defer span.End()
+
 	if err := uc.regionsRepo.Insert(ctx, region); err != nil {
 		return model.Region{}, repoError(err, "insert region")
 	}
@@ -55,6 +61,9 @@ func (uc *AdminUseCase) CreateRegion(ctx context.Context, region model.Region) (
 }
 
 func (uc *AdminUseCase) ListRegions(ctx context.Context) ([]model.Region, error) {
+	ctx, span := tracer.Start(ctx, "admin.listRegions")
+	defer span.End()
+
 	regions, err := uc.regionsRepo.List(ctx)
 	if err != nil {
 		return nil, repoError(err, "list regions")
@@ -64,6 +73,9 @@ func (uc *AdminUseCase) ListRegions(ctx context.Context) ([]model.Region, error)
 }
 
 func (uc *AdminUseCase) CreatePool(ctx context.Context, pool model.Pool) (model.Pool, error) {
+	ctx, span := tracer.Start(ctx, "admin.createPool")
+	defer span.End()
+
 	if _, err := uc.regionsRepo.Get(ctx, pool.RegionID); err != nil {
 		return model.Pool{}, repoError(notFound(err, model.ErrRegionNotFound), "get region for pool")
 	}
@@ -76,6 +88,9 @@ func (uc *AdminUseCase) CreatePool(ctx context.Context, pool model.Pool) (model.
 }
 
 func (uc *AdminUseCase) ListPools(ctx context.Context, regionID string) ([]model.Pool, error) {
+	ctx, span := tracer.Start(ctx, "admin.listPools")
+	defer span.End()
+
 	pools, err := uc.poolsRepo.List(ctx, regionID)
 	if err != nil {
 		return nil, repoError(err, "list pools")
@@ -85,6 +100,9 @@ func (uc *AdminUseCase) ListPools(ctx context.Context, regionID string) ([]model
 }
 
 func (uc *AdminUseCase) UpdatePoolTotal(ctx context.Context, regionID string, kind model.ResourceKind, total int64) (model.Pool, error) {
+	ctx, span := tracer.Start(ctx, "admin.updatePool")
+	defer span.End()
+
 	tx, err := uc.poolsRepo.BeginTx(ctx)
 	if err != nil {
 		return model.Pool{}, repoError(err, "begin update pool")
@@ -113,6 +131,9 @@ func (uc *AdminUseCase) UpdatePoolTotal(ctx context.Context, regionID string, ki
 }
 
 func (uc *AdminUseCase) CreateProduct(ctx context.Context, product model.Product) (model.Product, error) {
+	ctx, span := tracer.Start(ctx, "admin.createProduct")
+	defer span.End()
+
 	if _, err := uc.regionsRepo.Get(ctx, product.RegionID); err != nil {
 		return model.Product{}, repoError(notFound(err, model.ErrRegionNotFound), "get region for product")
 	}
@@ -134,6 +155,9 @@ func (uc *AdminUseCase) CreateProduct(ctx context.Context, product model.Product
 }
 
 func (uc *AdminUseCase) UpdateProduct(ctx context.Context, id string, upd ports.ProductUpdate) (model.Product, error) {
+	ctx, span := tracer.Start(ctx, "admin.updateProduct")
+	defer span.End()
+
 	tx, err := uc.productsRepo.BeginTx(ctx)
 	if err != nil {
 		return model.Product{}, repoError(err, "begin update product")
@@ -174,6 +198,9 @@ func (uc *AdminUseCase) UpdateProduct(ctx context.Context, id string, upd ports.
 }
 
 func (uc *AdminUseCase) ListProducts(ctx context.Context, regionID string) ([]model.Product, error) {
+	ctx, span := tracer.Start(ctx, "admin.listProducts")
+	defer span.End()
+
 	products, err := uc.productsRepo.List(ctx, regionID)
 	if err != nil {
 		return nil, repoError(err, "list products")
@@ -183,6 +210,9 @@ func (uc *AdminUseCase) ListProducts(ctx context.Context, regionID string) ([]mo
 }
 
 func (uc *AdminUseCase) ListCustomers(ctx context.Context) ([]ports.CustomerWithResources, error) {
+	ctx, span := tracer.Start(ctx, "admin.listCustomers")
+	defer span.End()
+
 	customers, err := uc.customersRepo.ListWithResources(ctx)
 	if err != nil {
 		return nil, repoError(err, "list customers")
@@ -192,6 +222,9 @@ func (uc *AdminUseCase) ListCustomers(ctx context.Context) ([]ports.CustomerWith
 }
 
 func (uc *AdminUseCase) CreateCustomer(ctx context.Context, customer model.Customer) (model.Customer, error) {
+	ctx, span := tracer.Start(ctx, "admin.createCustomer")
+	defer span.End()
+
 	if err := uc.customersRepo.Insert(ctx, customer); err != nil {
 		return model.Customer{}, repoError(err, "insert customer")
 	}
@@ -200,6 +233,9 @@ func (uc *AdminUseCase) CreateCustomer(ctx context.Context, customer model.Custo
 }
 
 func (uc *AdminUseCase) PutContract(ctx context.Context, contract model.Contract) (model.Contract, error) {
+	ctx, span := tracer.Start(ctx, "admin.putContract")
+	defer span.End()
+
 	tx, err := uc.customersRepo.BeginTx(ctx)
 	if err != nil {
 		return model.Contract{}, repoError(err, "begin put contract")
@@ -230,6 +266,9 @@ func (uc *AdminUseCase) PutContract(ctx context.Context, contract model.Contract
 }
 
 func (uc *AdminUseCase) GetCustomer(ctx context.Context, id string) (model.Customer, model.Contract, error) {
+	ctx, span := tracer.Start(ctx, "admin.getCustomer")
+	defer span.End()
+
 	customer, contract, err := uc.queries.ReadCustomerSnapshot(ctx, id)
 	if err == nil {
 		return customer, contract, nil

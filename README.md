@@ -18,6 +18,8 @@ curl "http://127.0.0.1:8080/v1/capacity?customer_id=cust-nova&region_id=thr-1&la
 docker compose down -v
 ```
 
+Grafana is at [http://127.0.0.1:3000](http://127.0.0.1:3000). The Cloud capacity dashboard shows HTTP traffic, allocation and provision outcomes, and logs. A `trace_id` on a log line opens the matching trace. Prometheus is at [http://127.0.0.1:9090](http://127.0.0.1:9090). The API sends OTLP only when `OTEL_EXPORTER_OTLP_ENDPOINT` is set; Compose sets it to the collector.
+
 ## Demo catalog
 
 | Customer | Regions on the contract | Notable limits |
@@ -80,7 +82,7 @@ request → held → committed → allocated → released
 | `committed`, `allocated` | `allocated` |
 | `cancelled`, `expired`, `released` | freed |
 
-Commit checks the wallet **outside** the database transaction, then moves `reserved` to `allocated` and sets status `committed`. The provision worker only changes status. Reconciliation releases capacity only after the resource service reports a definitive `not_found`. No outbound HTTP call runs inside a database transaction.
+Commit reserves a wallet charge **outside** the database transaction (`POST /v1/wallet/reservations` with the allocation id), then moves `reserved` to `allocated` and sets status `committed`. After that attempt finishes, the API publishes one JSON message on the Redis channel `wallet:allocation-results`: `{"allocation_id","outcome"}` where outcome is `committed` or `rolled_back`. The wallet subscribes to that channel. A lost `committed` message is published again when the same commit is replayed and the allocation is still `committed` or `allocated`. Empty `REDIS_URL` publishes nothing. The wallet declines with no message. The provision worker only changes status. Reconciliation releases capacity only after the resource service reports a definitive `not_found`. No outbound HTTP call runs inside a database transaction.
 
 Lock order inside a reservation: idempotency key, allocation, customer, pools (by kind), product sales.
 
@@ -97,6 +99,7 @@ Lock order inside a reservation: idempotency key, allocation, customer, pools (b
 | `POST` | `/v1/allocations/{id}/commit` | Finalize a hold |
 | `POST` | `/v1/allocations/{id}/cancel` | Drop a hold |
 | `POST` | `/v1/allocations/{id}/release` | Return committed or allocated capacity |
+| `POST` | `/internal/allocations/{id}/release` | Same release for `X-Actor: wallet` or `resource-service`, including a still-committed allocation |
 | `GET` | `/v1/customers/{id}/allocations` | List a customer's allocations |
 | `GET` | `/v1/customers/{id}/client-requests/{clientRequestId}` | Recover a reservation by client id |
 
@@ -108,7 +111,7 @@ Business failures return `{"code": <int>, "error": "<message>"}`. `409` means a 
 
 ## Configuration
 
-Copy `.env.example` to `.env`. `DATABASE_URL` is required. Empty `WALLET_SERVICE_URL` and `RESOURCE_SERVICE_URL` select in-process stubs that approve every check.
+Copy `.env.example` to `.env`. `DATABASE_URL` is required. Empty `WALLET_SERVICE_URL` and `RESOURCE_SERVICE_URL` select in-process stubs that approve every check. Empty `REDIS_URL` publishes nothing.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
@@ -116,6 +119,8 @@ Copy `.env.example` to `.env`. `DATABASE_URL` is required. Empty `WALLET_SERVICE
 | `SEED` | `true` | Load the demo catalog into an empty database |
 | `LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARN`, `ERROR` |
 | `LOG_FORMAT` | `json` | `json` or `console` |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | empty | OTLP/HTTP base URL. Empty keeps logs on stdout and exports nothing |
+| `REDIS_URL` | empty | Redis URL for the wallet commit pub/sub channel. Empty publishes nothing |
 | `SWEEP_INTERVAL` | `1s` | How often expired holds are released |
 | `IDEMPOTENCY_TTL` | `24h` | How long a key replays its stored response |
 | `PROVISION_LEASE_DURATION` | `60s` | Must be longer than `PROVISION_TIMEOUT` |
@@ -154,7 +159,10 @@ internal/ports                 repository and usecase interfaces
 internal/repository/postgres   GORM persistence
 internal/delivery/http         Gin handlers, DTOs, middleware
 internal/integration/httpdep   wallet and provisioner HTTP client
+internal/integration/redis     wallet outcome pub/sub
+internal/telemetry             OTLP traces, metrics, and log export
 pkg/seed                       demo catalog
+deploy/observability           collector, Prometheus, Tempo, Loki, Grafana
 pkg/idgen                      id generation
 migrations                     SQL migrations
 ```

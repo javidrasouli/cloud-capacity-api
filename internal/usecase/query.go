@@ -13,6 +13,9 @@ import (
 )
 
 func (uc *AllocationUseCase) Capacity(ctx context.Context, customerID, regionID, productID string, pages ...ports.CapacityPageOptions) (ports.CapacityReport, error) {
+	ctx, span := tracer.Start(ctx, "capacity")
+	defer span.End()
+
 	var page ports.CapacityPageOptions
 	if len(pages) == 1 {
 		page = pages[0]
@@ -178,15 +181,16 @@ func (uc *AllocationUseCase) resolveAllocationSnapshot(
 	customerID string,
 	snapshot ports.AllocationSnapshot,
 ) (ports.AllocationSnapshot, error) {
-	alloc := snapshot.Allocation
-	if alloc.Status == model.StatusHeld {
-		var err error
-		alloc, err = uc.expireOwnedAllocation(ctx, customerID, alloc.ID)
-		if err != nil {
-			return ports.AllocationSnapshot{}, err
-		}
-		snapshot.Allocation = alloc
+	if !snapshot.HoldDue {
+		return snapshot, nil
 	}
+
+	alloc, err := uc.expireOwnedAllocation(ctx, customerID, snapshot.Allocation.ID)
+	if err != nil {
+		return ports.AllocationSnapshot{}, err
+	}
+	snapshot.Allocation = alloc
+	snapshot.HoldDue = false
 
 	return snapshot, nil
 }
@@ -195,6 +199,9 @@ func (uc *AllocationUseCase) GetAllocation(
 	ctx context.Context,
 	customerID, allocationID string,
 ) (ports.AllocationSnapshot, error) {
+	ctx, span := tracer.Start(ctx, "allocation.get")
+	defer span.End()
+
 	snapshot, err := uc.queries.ReadAllocation(ctx, customerID, allocationID)
 	if err != nil {
 		return ports.AllocationSnapshot{}, repoError(notFound(err, model.ErrAllocationNotFound), "read allocation")
@@ -204,6 +211,9 @@ func (uc *AllocationUseCase) GetAllocation(
 }
 
 func (uc *AllocationUseCase) GetByClientRequest(ctx context.Context, customerID, clientRequestID string) (ports.AllocationSnapshot, error) {
+	ctx, span := tracer.Start(ctx, "allocation.byClientRequest")
+	defer span.End()
+
 	snapshot, err := uc.queries.ReadAllocationByClientRequest(ctx, customerID, clientRequestID)
 	if err != nil {
 		return ports.AllocationSnapshot{}, repoError(notFound(err, model.ErrAllocationNotFound), "read allocation by client request")
@@ -212,7 +222,12 @@ func (uc *AllocationUseCase) GetByClientRequest(ctx context.Context, customerID,
 	return uc.resolveAllocationSnapshot(ctx, customerID, snapshot)
 }
 
+// ListAllocations returns stored rows. A due hold stays held until the sweeper
+// or a single-allocation read expires it.
 func (uc *AllocationUseCase) ListAllocations(ctx context.Context, customerID, status, cursor string, limit int) (ports.AllocationList, error) {
+	ctx, span := tracer.Start(ctx, "allocation.list")
+	defer span.End()
+
 	var st model.Status
 	if status != "" {
 		st = model.Status(status)
@@ -258,8 +273,11 @@ func (uc *AllocationUseCase) ListAllocations(ctx context.Context, customerID, st
 }
 
 func (uc *AllocationUseCase) ListEvents(ctx context.Context, customerID, allocationID string) ([]model.AuditEvent, error) {
-	if _, err := uc.GetAllocation(ctx, customerID, allocationID); err != nil {
-		return nil, err
+	ctx, span := tracer.Start(ctx, "allocation.events")
+	defer span.End()
+
+	if _, err := uc.queries.ReadAllocation(ctx, customerID, allocationID); err != nil {
+		return nil, repoError(notFound(err, model.ErrAllocationNotFound), "read allocation")
 	}
 
 	events, err := uc.auditRepo.ListByAllocation(ctx, allocationID)
