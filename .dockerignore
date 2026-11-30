@@ -1,0 +1,9 @@
+.git
+.cursor
+.env
+.env.*
+bin
+dist
+coverage.out
+*.md
+*.log
