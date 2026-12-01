@@ -18,3 +18,8 @@ vendor/
 .DS_Store
 
 *.log
+
+
+.cursor/
+.cursorrules
+.claude
