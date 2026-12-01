@@ -1,3 +1,21 @@
+// Cloud Capacity API sells cloud capacity.
+//
+// A reservation is one customer, one product, and a quantity. Commit reserves a
+// wallet charge before the database transaction, then a worker delivers the
+// settle or release outcome. Provisioning is asynchronous.
+//
+// @title Cloud Capacity API
+// @version 1.0
+// @description HTTP API for reporting sellable capacity and for reserving, committing, cancelling, and releasing it. Business errors default to Persian. Add lang=en for English. 409 is a capacity conflict. 422 is a contract, quota, sales-limit, or wallet refusal.
+// @BasePath /
+// @schemes http
+//
+// @tag.name health
+// @tag.description Process liveness and readiness
+// @tag.name allocations
+// @tag.description Customer capacity and allocation lifecycle
+// @tag.name admin
+// @tag.description Catalog, contracts, and the hold sweep
 package main
 
 import (

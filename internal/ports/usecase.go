@@ -68,6 +68,7 @@ const (
 type Call struct {
 	Actor     string
 	RequestID string
+	Lang      string
 }
 
 // Result is a mutation outcome whose bytes are safe to replay.

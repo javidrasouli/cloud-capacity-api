@@ -13,8 +13,10 @@ type Workers struct {
 	allocations ports.AllocationRepository
 	idempotency ports.IdempotencyRepository
 	audit       ports.AuditRepository
+	notices     ports.WalletNoticeRepository
 	provisioner ports.ResourceProvisioner
 	lookup      ports.ResourceLookup
+	wallet      ports.WalletNotifier
 	expirer     ports.HoldExpirer
 	releaser    ports.AllocationReleaser
 	metrics     *telemetry.Metrics
@@ -25,8 +27,10 @@ func New(
 	allocations ports.AllocationRepository,
 	idempotency ports.IdempotencyRepository,
 	audit ports.AuditRepository,
+	notices ports.WalletNoticeRepository,
 	provisioner ports.ResourceProvisioner,
 	lookup ports.ResourceLookup,
+	wallet ports.WalletNotifier,
 	expirer ports.HoldExpirer,
 	releaser ports.AllocationReleaser,
 	metrics *telemetry.Metrics,
@@ -36,8 +40,10 @@ func New(
 		allocations: allocations,
 		idempotency: idempotency,
 		audit:       audit,
+		notices:     notices,
 		provisioner: provisioner,
 		lookup:      lookup,
+		wallet:      wallet,
 		expirer:     expirer,
 		releaser:    releaser,
 		metrics:     metrics,

@@ -9,8 +9,11 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	swaggerFiles "github.com/swaggo/files"
+	ginSwagger "github.com/swaggo/gin-swagger"
 	"go.uber.org/zap"
 
+	_ "github.com/javidrasouli/cloud-capacity-api/docs/swagger"
 	"github.com/javidrasouli/cloud-capacity-api/internal/delivery/http/handler"
 	"github.com/javidrasouli/cloud-capacity-api/internal/delivery/http/middleware"
 	"github.com/javidrasouli/cloud-capacity-api/internal/telemetry"
@@ -55,6 +58,7 @@ func New(
 	})
 
 	getAndHead := []string{http.MethodGet, http.MethodHead}
+	engine.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))
 	engine.Match(getAndHead, "/healthz", healthHandler.Health)
 	engine.Match(getAndHead, "/readyz", healthHandler.Ready)
 

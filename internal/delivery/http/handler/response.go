@@ -29,7 +29,11 @@ func callFrom(c *gin.Context) ports.Call {
 	if actor == "" {
 		actor = "api"
 	}
-	return ports.Call{Actor: actor, RequestID: middleware.RequestID(c.Request.Context())}
+	lang := c.Query("lang")
+	if lang == "" {
+		lang = "fa"
+	}
+	return ports.Call{Actor: actor, RequestID: middleware.RequestID(c.Request.Context()), Lang: lang}
 }
 
 func writeErr(c *gin.Context, log *zap.Logger, err error) {

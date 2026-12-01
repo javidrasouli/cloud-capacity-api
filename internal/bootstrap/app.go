@@ -18,7 +18,6 @@ import (
 	"github.com/javidrasouli/cloud-capacity-api/internal/delivery/http/handler"
 	"github.com/javidrasouli/cloud-capacity-api/internal/delivery/http/router"
 	"github.com/javidrasouli/cloud-capacity-api/internal/integration/httpdep"
-	redispub "github.com/javidrasouli/cloud-capacity-api/internal/integration/redis"
 	"github.com/javidrasouli/cloud-capacity-api/internal/logger"
 	"github.com/javidrasouli/cloud-capacity-api/internal/ports"
 	"github.com/javidrasouli/cloud-capacity-api/internal/repository/postgres"
@@ -60,20 +59,15 @@ func Run(ctx context.Context, cfg config.Config) (err error) {
 	}
 	defer func() { err = errors.Join(err, store.Close()) }()
 
-	wallet, provisioner, lookup, err := dependencies(cfg)
+	wallet, walletNotify, provisioner, lookup, err := dependencies(cfg)
 	if err != nil {
 		return err
 	}
-
-	walletResults, closeResults, err := openWalletResults(cfg, log)
-	if err != nil {
-		return err
-	}
-	defer func() { err = errors.Join(err, closeResults()) }()
 
 	allocations := postgres.NewAllocationRepository(store.DB)
 	idempotency := postgres.NewIdempotencyRepository(store.DB)
 	audit := postgres.NewAuditRepository(store.DB)
+	notices := postgres.NewWalletNoticeRepository(store.DB)
 	customers := postgres.NewCustomerRepository(store.DB)
 	pools := postgres.NewPoolRepository(store.DB)
 	products := postgres.NewProductRepository(store.DB)
@@ -93,7 +87,7 @@ func Run(ctx context.Context, cfg config.Config) (err error) {
 			IdempotencyTTL:  cfg.IdempotencyTTL,
 			HoldTTLOverride: cfg.HoldTTLOverride,
 			Wallet:          wallet,
-			WalletResults:   walletResults,
+			Notices:         notices,
 			Metrics:         metrics,
 		},
 	)
@@ -102,8 +96,10 @@ func Run(ctx context.Context, cfg config.Config) (err error) {
 		allocations,
 		idempotency,
 		audit,
+		notices,
 		provisioner,
 		lookup,
+		walletNotify,
 		allocationUC,
 		allocationUC,
 		metrics,
@@ -195,7 +191,7 @@ func Run(ctx context.Context, cfg config.Config) (err error) {
 
 	workerCtx, stopWorkers := context.WithCancel(context.WithoutCancel(ctx))
 	var wg sync.WaitGroup
-	wg.Add(3)
+	wg.Add(4)
 	go func() {
 		defer wg.Done()
 		workers.RunSweep(workerCtx, log)
@@ -207,6 +203,10 @@ func Run(ctx context.Context, cfg config.Config) (err error) {
 	go func() {
 		defer wg.Done()
 		workers.RunReconcile(workerCtx, log)
+	}()
+	go func() {
+		defer wg.Done()
+		workers.RunWallet(workerCtx, log)
 	}()
 
 	var runErr error
@@ -248,9 +248,7 @@ func (approvingWallet) Reserve(context.Context, ports.WalletAuthorization) (bool
 	return true, nil
 }
 
-type noopWalletResults struct{}
-
-func (noopWalletResults) Publish(context.Context, ports.WalletResult) error { return nil }
+func (approvingWallet) Notify(context.Context, ports.WalletOutcome) error { return nil }
 
 type acceptingResource struct{}
 
@@ -266,46 +264,37 @@ func (acceptingResource) Lookup(_ context.Context, req ports.ResourceLookupReque
 	return ports.ResourceLookupResult{Outcome: ports.ResourceExists, ExternalResourceID: id}, nil
 }
 
-func dependencies(cfg config.Config) (ports.WalletAuthorizer, ports.ResourceProvisioner, ports.ResourceLookup, error) {
+func dependencies(cfg config.Config) (ports.WalletAuthorizer, ports.WalletNotifier, ports.ResourceProvisioner, ports.ResourceLookup, error) {
 	client := &http.Client{
 		Timeout:   cfg.DependencyTimeout,
 		Transport: otelhttp.NewTransport(http.DefaultTransport),
 	}
 
-	var wallet ports.WalletAuthorizer = approvingWallet{}
+	stub := approvingWallet{}
+	var wallet ports.WalletAuthorizer = stub
+	var walletNotify ports.WalletNotifier = stub
 	if cfg.WalletServiceURL != "" {
 		w, err := httpdep.New(cfg.WalletServiceURL, client, cfg.DependencyAttempts, cfg.DependencyBackoff)
 		if err != nil {
-			return nil, nil, nil, fmt.Errorf("wallet client: %w", err)
+			return nil, nil, nil, nil, fmt.Errorf("wallet client: %w", err)
 		}
 		wallet = w
+		walletNotify = w
 	}
 
-	stub := acceptingResource{}
-	var provisioner ports.ResourceProvisioner = stub
-	var lookup ports.ResourceLookup = stub
+	resources := acceptingResource{}
+	var provisioner ports.ResourceProvisioner = resources
+	var lookup ports.ResourceLookup = resources
 	if cfg.ResourceServiceURL != "" {
 		r, err := httpdep.New(cfg.ResourceServiceURL, client, cfg.DependencyAttempts, cfg.DependencyBackoff)
 		if err != nil {
-			return nil, nil, nil, fmt.Errorf("resource client: %w", err)
+			return nil, nil, nil, nil, fmt.Errorf("resource client: %w", err)
 		}
 		provisioner = r
 		lookup = r
 	}
 
-	return wallet, provisioner, lookup, nil
-}
-
-func openWalletResults(cfg config.Config, log *zap.Logger) (ports.WalletResultPublisher, func() error, error) {
-	if cfg.RedisURL == "" {
-		return noopWalletResults{}, func() error { return nil }, nil
-	}
-
-	publisher, err := redispub.New(cfg.RedisURL, log, cfg.DependencyTimeout)
-	if err != nil {
-		return nil, nil, fmt.Errorf("redis: %w", err)
-	}
-	return publisher, publisher.Close, nil
+	return wallet, walletNotify, provisioner, lookup, nil
 }
 
 func maxDuration(a, b time.Duration) time.Duration {

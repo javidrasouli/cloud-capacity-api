@@ -25,7 +25,7 @@ type AllocationOptions struct {
 	IdempotencyTTL  time.Duration
 	HoldTTLOverride time.Duration
 	Wallet          ports.WalletAuthorizer
-	WalletResults   ports.WalletResultPublisher
+	Notices         ports.WalletNoticeRepository
 	Metrics         *telemetry.Metrics
 }
 
@@ -42,7 +42,7 @@ type AllocationUseCase struct {
 	idemTTL         time.Duration
 	holdOverride    time.Duration
 	wallet          ports.WalletAuthorizer
-	walletResults   ports.WalletResultPublisher
+	notices         ports.WalletNoticeRepository
 	metrics         *telemetry.Metrics
 }
 
@@ -71,7 +71,7 @@ func NewAllocationUseCase(
 		idemTTL:         opt.IdempotencyTTL,
 		holdOverride:    opt.HoldTTLOverride,
 		wallet:          opt.Wallet,
-		walletResults:   opt.WalletResults,
+		notices:         opt.Notices,
 		metrics:         opt.Metrics,
 	}
 }
@@ -147,7 +147,11 @@ func (uc *AllocationUseCase) finishRefusal(ctx context.Context, tx *gorm.DB, rec
 		return ports.Result{}, reason
 	}
 
-	resp, status := model.GetErrorResponse(business, "fa")
+	lang := call.Lang
+	if lang == "" {
+		lang = "fa"
+	}
+	resp, status := model.GetErrorResponse(business, lang)
 	body, err := json.Marshal(resp)
 	if err != nil {
 		return ports.Result{}, err

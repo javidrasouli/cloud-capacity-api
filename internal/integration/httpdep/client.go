@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -56,6 +57,17 @@ func (c *Client) Reserve(ctx context.Context, in ports.WalletAuthorization) (boo
 		return false, fmt.Errorf("%w: wallet returned HTTP %d", ports.ErrDependencyUnavailable, status)
 	}
 	return out.Reserved, nil
+}
+
+func (c *Client) Notify(ctx context.Context, in ports.WalletOutcome) error {
+	status, err := c.post(ctx, "/v1/wallet/reservations/outcome", in, nil)
+	if err != nil {
+		return err
+	}
+	if status >= 200 && status < 300 {
+		return nil
+	}
+	return fmt.Errorf("%w: wallet returned HTTP %d", ports.ErrDependencyUnavailable, status)
 }
 
 func (c *Client) Provision(ctx context.Context, in ports.ProvisionRequest) (ports.ProvisionResult, error) {
@@ -240,6 +252,8 @@ func idempotencyKey(input any) string {
 	switch request := input.(type) {
 	case ports.WalletAuthorization:
 		return request.AllocationID
+	case ports.WalletOutcome:
+		return request.AllocationID + ":" + request.Outcome + ":" + strconv.Itoa(request.Attempt)
 	case ports.ProvisionRequest:
 		return request.AllocationID
 	default:

@@ -1,15 +1,15 @@
 package dto
 
 type ReserveRequest struct {
-	CustomerID      string            `json:"customer_id"`
-	ProductID       string            `json:"product_id"`
-	Quantity        int               `json:"quantity"`
-	ClientRequestID string            `json:"client_request_id"`
+	CustomerID      string            `json:"customer_id" example:"cust-nova"`
+	ProductID       string            `json:"product_id" example:"vm.small.thr"`
+	Quantity        int               `json:"quantity" example:"1"`
+	ClientRequestID string            `json:"client_request_id" example:"req-1"`
 	Metadata        map[string]string `json:"metadata"`
 }
 
 type LifecycleRequest struct {
-	CustomerID string `json:"customer_id"`
+	CustomerID string `json:"customer_id" example:"cust-nova"`
 }
 
 type ProductRequest struct {

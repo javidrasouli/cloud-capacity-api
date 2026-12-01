@@ -26,23 +26,12 @@ services:
         condition: service_healthy
     restart: "no"
 
-  redis:
-    image: redis:7-alpine
-    ports:
-      - "6379:6379"
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 2s
-      timeout: 3s
-      retries: 20
-
   server:
     build:
       context: .
       target: runtime
     environment:
       DATABASE_URL: postgres://capacity:capacity@postgres:5432/capacity?sslmode=disable
-      REDIS_URL: redis://redis:6379/0
       SEED: "true"
       HTTP_ADDR: ":8080"
       LOG_LEVEL: info
@@ -69,8 +58,6 @@ services:
     depends_on:
       migrate:
         condition: service_completed_successfully
-      redis:
-        condition: service_healthy
       otel-collector:
         condition: service_started
     healthcheck:

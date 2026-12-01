@@ -52,6 +52,7 @@ type Allocation struct {
 	UpdatedAt       time.Time
 
 	ExternalResourceID string
+	WalletAttempt      int
 	ProvisionAttempts  int
 	NextRetryAt        *time.Time
 	LastProvisionError string

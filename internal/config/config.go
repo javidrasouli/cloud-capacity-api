@@ -30,7 +30,6 @@ type Config struct {
 	Log                logger.Config
 	WalletServiceURL   string
 	ResourceServiceURL string
-	RedisURL           string
 	DependencyTimeout  time.Duration
 	DependencyAttempts int
 	DependencyBackoff  time.Duration
@@ -60,7 +59,6 @@ func Load() (Config, error) {
 		OTLPEndpoint:            strings.TrimSpace(os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT")),
 		WalletServiceURL:        strings.TrimSpace(os.Getenv("WALLET_SERVICE_URL")),
 		ResourceServiceURL:      strings.TrimSpace(os.Getenv("RESOURCE_SERVICE_URL")),
-		RedisURL:                strings.TrimSpace(os.Getenv("REDIS_URL")),
 		ReconciliationEnabled:   true,
 		ReconciliationDailyTime: env("RECONCILIATION_DAILY_TIME", "00:00"),
 	}
@@ -144,12 +142,6 @@ func Load() (Config, error) {
 		parsed, parseErr := url.Parse(rawURL)
 		if parseErr != nil || parsed.Scheme == "" || parsed.Host == "" || (parsed.Scheme != "http" && parsed.Scheme != "https") {
 			return Config{}, fmt.Errorf("%s must be an HTTP or HTTPS URL", key)
-		}
-	}
-	if cfg.RedisURL != "" {
-		parsed, parseErr := url.Parse(cfg.RedisURL)
-		if parseErr != nil || parsed.Host == "" || (parsed.Scheme != "redis" && parsed.Scheme != "rediss") {
-			return Config{}, errors.New("REDIS_URL must be a redis or rediss URL")
 		}
 	}
 	level := strings.ToUpper(env("LOG_LEVEL", "INFO"))

@@ -162,40 +162,11 @@ func (r *CustomerRepository) AddResourceUsage(ctx context.Context, tx *gorm.DB, 
 		return nil
 	}
 
-	values, args := lineValues(lines)
-	args = append(args, customerID, regionID)
-	customerN := len(args) - 1
-	regionN := len(args)
-	q := fmt.Sprintf(`
-		INSERT INTO customer_resource_usage (customer_id, region_id, kind, amount)
-		SELECT $%d, $%d, v.kind, v.amount
-		FROM (VALUES %s) AS v(kind, amount)
-		WHERE v.amount >= 0
-		   OR EXISTS (
-				SELECT 1
-				FROM customer_resource_usage u
-				WHERE u.customer_id = $%d
-				  AND u.region_id = $%d
-				  AND u.kind = v.kind
-				  AND u.amount + v.amount >= 0
-		   )
-		ON CONFLICT (customer_id, region_id, kind)
-		DO UPDATE SET amount = customer_resource_usage.amount + EXCLUDED.amount
-		WHERE customer_resource_usage.amount + EXCLUDED.amount >= 0
-		RETURNING kind
-	`, customerN, regionN, values, customerN, regionN)
-
-	var rows []struct {
-		Kind string `gorm:"column:kind"`
-	}
-	if err := tx.WithContext(ctx).Raw(q, args...).Scan(&rows).Error; err != nil {
-		return mapResourceUsageError(err, lines)
+	updated, err := updateCustomerResourceUsage(ctx, tx, customerID, regionID, lines)
+	if err != nil {
+		return err
 	}
 
-	updated := make([]string, len(rows))
-	for i, row := range rows {
-		updated[i] = row.Kind
-	}
 	missed, ok := unmatchedLine(lines, updated)
 	if !ok {
 		return nil
@@ -203,7 +174,58 @@ func (r *CustomerRepository) AddResourceUsage(ctx context.Context, tx *gorm.DB, 
 	if missed.Amount < 0 {
 		return model.ErrResourceUsageUnderflow.WithArgs(string(missed.Kind))
 	}
-	return ports.ErrBusy
+
+	values, args := lineValues([]model.Line{missed})
+	args = append(args, customerID, regionID)
+	customerN := len(args) - 1
+	regionN := len(args)
+	q := fmt.Sprintf(`
+		INSERT INTO customer_resource_usage (customer_id, region_id, kind, amount)
+		SELECT $%d, $%d, v.kind, v.amount
+		FROM (VALUES %s) AS v(kind, amount)
+		WHERE v.amount > 0
+		ON CONFLICT (customer_id, region_id, kind) DO NOTHING
+		RETURNING kind
+	`, customerN, regionN, values)
+	var rows []struct {
+		Kind string `gorm:"column:kind"`
+	}
+	if err := tx.WithContext(ctx).Raw(q, args...).Scan(&rows).Error; err != nil {
+		return mapResourceUsageError(err, lines)
+	}
+	if len(rows) == 0 {
+		return ports.ErrBusy
+	}
+	return nil
+}
+
+func updateCustomerResourceUsage(ctx context.Context, tx *gorm.DB, customerID, regionID string, lines []model.Line) ([]string, error) {
+	values, args := lineValues(lines)
+	args = append(args, customerID, regionID)
+	customerN := len(args) - 1
+	regionN := len(args)
+	q := fmt.Sprintf(`
+		UPDATE customer_resource_usage AS u
+		SET amount = u.amount + v.amount
+		FROM (VALUES %s) AS v(kind, amount)
+		WHERE u.customer_id = $%d
+		  AND u.region_id = $%d
+		  AND u.kind = v.kind
+		  AND u.amount + v.amount >= 0
+		RETURNING u.kind
+	`, values, customerN, regionN)
+
+	var rows []struct {
+		Kind string `gorm:"column:kind"`
+	}
+	if err := tx.WithContext(ctx).Raw(q, args...).Scan(&rows).Error; err != nil {
+		return nil, mapResourceUsageError(err, lines)
+	}
+	updated := make([]string, len(rows))
+	for i, row := range rows {
+		updated[i] = row.Kind
+	}
+	return updated, nil
 }
 
 func mapResourceUsageError(err error, lines []model.Line) error {
@@ -221,6 +243,19 @@ func mapResourceUsageError(err error, lines []model.Line) error {
 }
 
 func (r *CustomerRepository) AddProductUsage(ctx context.Context, tx *gorm.DB, customerID, productID string, delta int) error {
+	if delta < 0 {
+		res := tx.WithContext(ctx).Model(&CustomerProductUsageRow{}).
+			Where("customer_id = ? AND product_id = ? AND count + ? >= 0", customerID, productID, delta).
+			Update("count", gorm.Expr("count + ?", delta))
+		if err := mapWrite(res.Error); err != nil {
+			return err
+		}
+		if res.RowsAffected == 0 {
+			return model.ErrProductUsageUnderflow.WithArgs(productID)
+		}
+		return nil
+	}
+
 	row := CustomerProductUsageRow{
 		CustomerID: customerID, ProductID: productID, Count: delta,
 	}

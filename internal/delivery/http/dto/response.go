@@ -112,7 +112,7 @@ type AllocationResponse struct {
 	ProductCode        string                 `json:"product_code,omitempty"`
 	RegionID           string                 `json:"region_id"`
 	Quantity           int                    `json:"quantity"`
-	Status             string                 `json:"status"`
+	Status             string                 `json:"status" enums:"held,committed,allocated,cancelled,expired,released"`
 	ClientRequestID    string                 `json:"client_request_id,omitempty"`
 	ExternalResourceID string                 `json:"external_resource_id,omitempty"`
 	Resources          []ResourceLineResponse `json:"resources"`

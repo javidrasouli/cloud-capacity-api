@@ -18,6 +18,8 @@ curl "http://127.0.0.1:8080/v1/capacity?customer_id=cust-nova&region_id=thr-1&la
 docker compose down -v
 ```
 
+Swagger UI is at [http://127.0.0.1:8080/swagger/index.html](http://127.0.0.1:8080/swagger/index.html). Service and request diagrams are in [docs](docs/README.md).
+
 Grafana is at [http://127.0.0.1:3000](http://127.0.0.1:3000). The Cloud capacity dashboard shows HTTP traffic, allocation and provision outcomes, and logs. A `trace_id` on a log line opens the matching trace. Prometheus is at [http://127.0.0.1:9090](http://127.0.0.1:9090). The API sends OTLP only when `OTEL_EXPORTER_OTLP_ENDPOINT` is set; Compose sets it to the collector.
 
 ## Demo catalog
@@ -82,7 +84,7 @@ request → held → committed → allocated → released
 | `committed`, `allocated` | `allocated` |
 | `cancelled`, `expired`, `released` | freed |
 
-Commit reserves a wallet charge **outside** the database transaction (`POST /v1/wallet/reservations` with the allocation id), then moves `reserved` to `allocated` and sets status `committed`. After that attempt finishes, the API publishes one JSON message on the Redis channel `wallet:allocation-results`: `{"allocation_id","outcome"}` where outcome is `committed` or `rolled_back`. The wallet subscribes to that channel. A lost `committed` message is published again when the same commit is replayed and the allocation is still `committed` or `allocated`. Empty `REDIS_URL` publishes nothing. The wallet declines with no message. The provision worker only changes status. Reconciliation releases capacity only after the resource service reports a definitive `not_found`. No outbound HTTP call runs inside a database transaction.
+Commit reserves a wallet charge **outside** the database transaction (`POST /v1/wallet/reservations` with the allocation id and attempt). That attempt is stored on the allocation. The same transaction that moves `reserved` to `allocated` and sets status `committed` inserts a `wallet_notices` row with outcome `committed`. If the reservation was accepted and that transaction does not stay committed, a following short transaction writes outcome `rolled_back`, deliverable about 30 seconds later so a fast retry can replace it. A worker delivers due rows with `POST /v1/wallet/reservations/outcome`. A failed delivery stays in Postgres and is retried with backoff. The wallet settles or releases only the open reservation with the same allocation id and attempt. A new reserve for that allocation replaces the previous open reservation. Cancel, hold expiry, and release do not call the wallet. A wallet decline stores no notice. Empty `WALLET_SERVICE_URL` uses a stub that accepts the outcome so the row is marked delivered. The provision worker only changes status. Reconciliation releases capacity only after the resource service reports a definitive `not_found`. No outbound HTTP call runs inside a database transaction.
 
 Lock order inside a reservation: idempotency key, allocation, customer, pools (by kind), product sales.
 
@@ -111,7 +113,7 @@ Business failures return `{"code": <int>, "error": "<message>"}`. `409` means a 
 
 ## Configuration
 
-Copy `.env.example` to `.env`. `DATABASE_URL` is required. Empty `WALLET_SERVICE_URL` and `RESOURCE_SERVICE_URL` select in-process stubs that approve every check. Empty `REDIS_URL` publishes nothing.
+Copy `.env.example` to `.env`. `DATABASE_URL` is required. Empty `WALLET_SERVICE_URL` and `RESOURCE_SERVICE_URL` select in-process stubs that approve every check. The wallet stub also accepts stored commit outcomes.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
@@ -120,7 +122,6 @@ Copy `.env.example` to `.env`. `DATABASE_URL` is required. Empty `WALLET_SERVICE
 | `LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARN`, `ERROR` |
 | `LOG_FORMAT` | `json` | `json` or `console` |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | empty | OTLP/HTTP base URL. Empty keeps logs on stdout and exports nothing |
-| `REDIS_URL` | empty | Redis URL for the wallet commit pub/sub channel. Empty publishes nothing |
 | `SWEEP_INTERVAL` | `1s` | How often expired holds are released |
 | `IDEMPOTENCY_TTL` | `24h` | How long a key replays its stored response |
 | `PROVISION_LEASE_DURATION` | `60s` | Must be longer than `PROVISION_TIMEOUT` |
@@ -144,6 +145,13 @@ make test
 make build
 ```
 
+End-to-end tests need Postgres (same DSN as local dev). Apply migrations first, then:
+
+```bash
+export E2E_DATABASE_URL=postgres://capacity:capacity@127.0.0.1:5432/capacity?sslmode=disable
+make test-e2e
+```
+
 Migrations are applied with [golang-migrate](https://github.com/golang-migrate/migrate) through `scripts/migrate.sh`. The script refuses to run `up` over an unversioned schema. `scripts/migrate.sh baseline` stamps a legacy database after comparing it with a clean database at version `20261126000100`.
 
 ## Layout
@@ -151,7 +159,7 @@ Migrations are applied with [golang-migrate](https://github.com/golang-migrate/m
 ```text
 cmd/server                     process entrypoint
 internal/bootstrap             wiring, HTTP server, seed, shutdown
-internal/worker                hold sweep, provision, reconcile
+internal/worker                hold sweep, provision, reconcile, wallet notices
 internal/usecase               reserve, lifecycle, queries, admin
 internal/model                 domain types and catalogued errors
 internal/capacity              sellable-capacity policy
@@ -159,8 +167,8 @@ internal/ports                 repository and usecase interfaces
 internal/repository/postgres   GORM persistence
 internal/delivery/http         Gin handlers, DTOs, middleware
 internal/integration/httpdep   wallet and provisioner HTTP client
-internal/integration/redis     wallet outcome pub/sub
 internal/telemetry             OTLP traces, metrics, and log export
+docs                           service diagrams and generated Swagger
 pkg/seed                       demo catalog
 deploy/observability           collector, Prometheus, Tempo, Loki, Grafana
 pkg/idgen                      id generation
@@ -169,4 +177,4 @@ migrations                     SQL migrations
 
 ## Out of scope
 
-Authentication, real billing, real VM creation, a UI, and a distributed saga or outbox.
+Authentication, real billing, real VM creation, and a UI.

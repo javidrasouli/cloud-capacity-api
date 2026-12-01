@@ -80,7 +80,9 @@ func (h *AllocationHandler) Capacity(c *gin.Context) {
 // @Param X-Actor header string false "Actor recorded in the audit log" default(api)
 // @Param request body dto.ReserveRequest true "Reservation request"
 // @Success 201 {object} dto.AllocationResponse
+// @Header 201 {string} Location "Path of the created allocation"
 // @Success 200 {object} dto.AllocationResponse "Idempotent replay"
+// @Header 200 {string} Idempotent-Replayed "true when this key already completed"
 // @Failure 400 {object} dto.ErrorResponse
 // @Failure 404 {object} dto.ErrorResponse
 // @Failure 409 {object} dto.ErrorResponse
@@ -207,7 +209,7 @@ func (h *AllocationHandler) ListEvents(c *gin.Context) {
 
 // Commit godoc
 // @Summary Commit a held allocation
-// @Description Converts an open hold into committed internal capacity after reserving a wallet charge outside any database transaction. External resource provisioning is asynchronous and is not awaited. Successful responses return status committed. Wallet decline is a sticky 422. Successful replay returns current allocation state (committed or allocated).
+// @Description Converts an open hold into committed internal capacity after reserving a wallet charge outside any database transaction. The settle-or-release outcome is stored and delivered to the wallet asynchronously. External resource provisioning is asynchronous and is not awaited. Successful responses return status committed. Wallet decline is a sticky 422. Successful replay returns current allocation state (committed or allocated).
 // @Tags allocations
 // @Accept json
 // @Produce json
@@ -216,6 +218,8 @@ func (h *AllocationHandler) ListEvents(c *gin.Context) {
 // @Param X-Actor header string false "Actor recorded in the audit log" default(api)
 // @Param request body dto.LifecycleRequest true "Owning customer"
 // @Success 200 {object} dto.AllocationResponse
+// @Header 200 {string} Idempotent-Replayed "true when this key already completed"
+// @Header 200 {string} Location "Path of the allocation"
 // @Failure 400 {object} dto.ErrorResponse
 // @Failure 404 {object} dto.ErrorResponse
 // @Failure 409 {object} dto.ErrorResponse
@@ -237,6 +241,7 @@ func (h *AllocationHandler) Commit(c *gin.Context) { h.lifecycle(c, h.svc.Commit
 // @Param X-Actor header string false "Actor recorded in the audit log" default(api)
 // @Param request body dto.LifecycleRequest true "Owning customer"
 // @Success 200 {object} dto.AllocationResponse
+// @Header 200 {string} Idempotent-Replayed "true when this key already completed"
 // @Failure 400 {object} dto.ErrorResponse
 // @Failure 404 {object} dto.ErrorResponse
 // @Failure 409 {object} dto.ErrorResponse
@@ -257,6 +262,7 @@ func (h *AllocationHandler) Cancel(c *gin.Context) { h.lifecycle(c, h.svc.Cancel
 // @Param X-Actor header string false "Actor recorded in the audit log" default(api)
 // @Param request body dto.LifecycleRequest true "Owning customer"
 // @Success 200 {object} dto.AllocationResponse
+// @Header 200 {string} Idempotent-Replayed "true when this key already completed"
 // @Failure 400 {object} dto.ErrorResponse
 // @Failure 404 {object} dto.ErrorResponse
 // @Failure 409 {object} dto.ErrorResponse
@@ -332,7 +338,7 @@ func (h *AllocationHandler) lifecycle(c *gin.Context, fn func(context.Context, p
 // @Tags allocations
 // @Produce json
 // @Param customerID path string true "Customer ID"
-// @Param status query string false "Allocation status" Enums(held, committed, cancelled, expired, released)
+// @Param status query string false "Allocation status" Enums(held, committed, allocated, cancelled, expired, released)
 // @Param cursor query string false "Pagination cursor"
 // @Param limit query int false "Page size, default 50 and maximum 200"
 // @Success 200 {object} dto.AllocationPageResponse

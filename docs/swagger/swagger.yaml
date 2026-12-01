@@ -1,0 +1,1531 @@
+basePath: /
+definitions:
+  dto.AllocationPageResponse:
+    properties:
+      allocations:
+        items:
+          $ref: '#/definitions/dto.AllocationResponse'
+        type: array
+      next_cursor:
+        type: string
+    type: object
+  dto.AllocationResponse:
+    properties:
+      client_request_id:
+        type: string
+      created_at:
+        type: string
+      customer_id:
+        type: string
+      expires_at:
+        type: string
+      external_resource_id:
+        type: string
+      id:
+        type: string
+      metadata:
+        additionalProperties:
+          type: string
+        type: object
+      product_code:
+        type: string
+      product_id:
+        type: string
+      provisioned_at:
+        type: string
+      quantity:
+        type: integer
+      region_id:
+        type: string
+      resources:
+        items:
+          $ref: '#/definitions/dto.ResourceLineResponse'
+        type: array
+      status:
+        enum:
+        - held
+        - committed
+        - allocated
+        - cancelled
+        - expired
+        - released
+        type: string
+      updated_at:
+        type: string
+    type: object
+  dto.CapacityReportResponse:
+    properties:
+      customer_id:
+        type: string
+      next_cursor:
+        type: string
+      products:
+        items:
+          $ref: '#/definitions/dto.ProductCapacityResponse'
+        type: array
+      region_id:
+        type: string
+    type: object
+  dto.ContractRequest:
+    properties:
+      product_quotas:
+        items:
+          $ref: '#/definitions/dto.ProductQuotaRequest'
+        type: array
+      resource_quotas:
+        items:
+          $ref: '#/definitions/dto.ResourceQuotaRequest'
+        type: array
+    type: object
+  dto.ContractResponse:
+    properties:
+      customer_id:
+        type: string
+      product_quotas:
+        items:
+          $ref: '#/definitions/dto.ProductQuotaResponse'
+        type: array
+      resource_quotas:
+        items:
+          $ref: '#/definitions/dto.ResourceQuotaResponse'
+        type: array
+    type: object
+  dto.CustomerResourcesListResponse:
+    properties:
+      customers:
+        items:
+          $ref: '#/definitions/dto.CustomerResourcesResponse'
+        type: array
+    type: object
+  dto.CustomerResourcesResponse:
+    properties:
+      id:
+        type: string
+      name:
+        type: string
+      resources:
+        items:
+          $ref: '#/definitions/dto.ResourceQuotaResponse'
+        type: array
+    type: object
+  dto.CustomerResponse:
+    properties:
+      contract:
+        $ref: '#/definitions/dto.ContractResponse'
+      id:
+        type: string
+      name:
+        type: string
+    type: object
+  dto.ErrorResponse:
+    properties:
+      code:
+        type: integer
+      error:
+        type: string
+    type: object
+  dto.EventListResponse:
+    properties:
+      events:
+        items:
+          $ref: '#/definitions/dto.EventResponse'
+        type: array
+    type: object
+  dto.EventResponse:
+    properties:
+      actor:
+        type: string
+      allocation_id:
+        type: string
+      at:
+        type: string
+      customer_id:
+        type: string
+      detail:
+        additionalProperties:
+          type: string
+        type: object
+      id:
+        type: string
+      type:
+        type: string
+    type: object
+  dto.LifecycleRequest:
+    properties:
+      customer_id:
+        example: cust-nova
+        type: string
+    type: object
+  dto.NamedResourceRequest:
+    properties:
+      id:
+        type: string
+      name:
+        type: string
+    type: object
+  dto.PoolListResponse:
+    properties:
+      pools:
+        items:
+          $ref: '#/definitions/dto.PoolResponse'
+        type: array
+    type: object
+  dto.PoolRequest:
+    properties:
+      kind:
+        type: string
+      mode:
+        type: string
+      quantum:
+        type: integer
+      region_id:
+        type: string
+      total:
+        type: integer
+    type: object
+  dto.PoolResponse:
+    properties:
+      allocated:
+        type: integer
+      available:
+        type: integer
+      kind:
+        type: string
+      mode:
+        type: string
+      quantum:
+        type: integer
+      region_id:
+        type: string
+      reserved:
+        type: integer
+      total:
+        type: integer
+      unit:
+        type: string
+      version:
+        type: integer
+    type: object
+  dto.ProductCapacityResponse:
+    properties:
+      active:
+        type: boolean
+      code:
+        type: string
+      contract_product_limit:
+        type: integer
+      contract_product_used:
+        type: integer
+      hold_ttl_seconds:
+        type: integer
+      limiting_factor:
+        type: string
+      name:
+        type: string
+      product_id:
+        type: string
+      region_id:
+        type: string
+      resources:
+        items:
+          $ref: '#/definitions/dto.ResourceCapacityResponse'
+        type: array
+      sales_limit:
+        type: integer
+      sales_used:
+        type: integer
+      sellable_instances:
+        type: integer
+    type: object
+  dto.ProductListResponse:
+    properties:
+      products:
+        items:
+          $ref: '#/definitions/dto.ProductResponse'
+        type: array
+    type: object
+  dto.ProductQuotaRequest:
+    properties:
+      limit:
+        type: integer
+      product_id:
+        type: string
+    type: object
+  dto.ProductQuotaResponse:
+    properties:
+      limit:
+        type: integer
+      product_id:
+        type: string
+    type: object
+  dto.ProductRequest:
+    properties:
+      active:
+        type: boolean
+      code:
+        type: string
+      hold_ttl_seconds:
+        type: integer
+      id:
+        type: string
+      name:
+        type: string
+      region_id:
+        type: string
+      requirements:
+        items:
+          $ref: '#/definitions/dto.RequirementRequest'
+        type: array
+      sales_limit:
+        type: integer
+    type: object
+  dto.ProductResponse:
+    properties:
+      active:
+        type: boolean
+      code:
+        type: string
+      hold_ttl_seconds:
+        type: integer
+      id:
+        type: string
+      name:
+        type: string
+      region_id:
+        type: string
+      requirements:
+        items:
+          $ref: '#/definitions/dto.RequirementResponse'
+        type: array
+      sales_limit:
+        type: integer
+        x-nullable: true
+    type: object
+  dto.ProductUpdateRequest:
+    properties:
+      active:
+        type: boolean
+      hold_ttl_seconds:
+        type: integer
+      sales_limit:
+        type: integer
+        x-nullable: true
+    type: object
+  dto.RegionListResponse:
+    properties:
+      regions:
+        items:
+          $ref: '#/definitions/dto.RegionResponse'
+        type: array
+    type: object
+  dto.RegionResponse:
+    properties:
+      id:
+        type: string
+      name:
+        type: string
+    type: object
+  dto.RequirementRequest:
+    properties:
+      amount:
+        type: integer
+      kind:
+        type: string
+    type: object
+  dto.RequirementResponse:
+    properties:
+      amount:
+        type: integer
+      kind:
+        type: string
+      unit:
+        type: string
+    type: object
+  dto.ReserveRequest:
+    properties:
+      client_request_id:
+        example: req-1
+        type: string
+      customer_id:
+        example: cust-nova
+        type: string
+      metadata:
+        additionalProperties:
+          type: string
+        type: object
+      product_id:
+        example: vm.small.thr
+        type: string
+      quantity:
+        example: 1
+        type: integer
+    type: object
+  dto.ResourceCapacityResponse:
+    properties:
+      contract_limit:
+        type: integer
+      contract_remaining:
+        type: integer
+      contract_used:
+        type: integer
+      kind:
+        type: string
+      mode:
+        type: string
+      per_instance:
+        type: integer
+      pool_available:
+        type: integer
+      pool_total:
+        type: integer
+      quantum:
+        type: integer
+      unit:
+        type: string
+    type: object
+  dto.ResourceLineResponse:
+    properties:
+      amount:
+        type: integer
+      kind:
+        type: string
+      unit:
+        type: string
+    type: object
+  dto.ResourceQuotaRequest:
+    properties:
+      kind:
+        type: string
+      limit:
+        type: integer
+      region_id:
+        type: string
+    type: object
+  dto.ResourceQuotaResponse:
+    properties:
+      kind:
+        type: string
+      limit:
+        type: integer
+      region_id:
+        type: string
+      unit:
+        type: string
+    type: object
+  dto.StatusResponse:
+    properties:
+      status:
+        type: string
+    type: object
+  dto.SweepRequest:
+    properties:
+      limit:
+        type: integer
+    type: object
+  dto.SweepResponse:
+    properties:
+      expired:
+        type: integer
+    type: object
+  dto.UpdatePoolRequest:
+    properties:
+      total:
+        type: integer
+    type: object
+info:
+  contact: {}
+  description: HTTP API for reporting sellable capacity and for reserving, committing,
+    cancelling, and releasing it. Business errors default to Persian. Add lang=en
+    for English. 409 is a capacity conflict. 422 is a contract, quota, sales-limit,
+    or wallet refusal.
+  title: Cloud Capacity API
+  version: "1.0"
+paths:
+  /healthz:
+    get:
+      description: Reports that the process is up. It does not check Postgres.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/dto.StatusResponse'
+      summary: Liveness
+      tags:
+      - health
+  /internal/allocations/{allocationID}/release:
+    post:
+      consumes:
+      - application/json
+      description: Same body and idempotency key as the customer release route. X-Actor
+        must be wallet or resource-service. Those actors may release a committed allocation.
+      parameters:
+      - description: Allocation ID
+        in: path
+        name: allocationID
+        required: true
+        type: string
+      - description: Idempotency key
+        in: header
+        name: Idempotency-Key
+        required: true
+        type: string
+      - description: wallet or resource-service
+        in: header
+        name: X-Actor
+        required: true
+        type: string
+      - description: Owning customer
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/dto.LifecycleRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/dto.AllocationResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+      summary: Release an allocation for an internal caller
+      tags:
+      - allocations
+  /readyz:
+    get:
+      description: Reports that the process is accepting traffic and Postgres answers.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/dto.StatusResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/dto.StatusResponse'
+      summary: Readiness
+      tags:
+      - health
+  /v1/admin/customers:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/dto.CustomerResourcesListResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "504":
+          description: Gateway Timeout
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+      summary: List customers and their resource quotas
+      tags:
+      - admin
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Customer
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/dto.NamedResourceRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/dto.CustomerResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "504":
+          description: Gateway Timeout
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+      summary: Create a customer
+      tags:
+      - admin
+  /v1/admin/customers/{customerID}:
+    get:
+      parameters:
+      - description: Customer ID
+        in: path
+        name: customerID
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/dto.CustomerResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "504":
+          description: Gateway Timeout
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+      summary: Get a customer and contract
+      tags:
+      - admin
+  /v1/admin/customers/{customerID}/contract:
+    put:
+      consumes:
+      - application/json
+      description: Replaces resource and product quotas for the customer.
+      parameters:
+      - description: Customer ID
+        in: path
+        name: customerID
+        required: true
+        type: string
+      - description: Contract quotas
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/dto.ContractRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/dto.ContractResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "504":
+          description: Gateway Timeout
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+      summary: Replace a customer contract
+      tags:
+      - admin
+  /v1/admin/pools:
+    get:
+      parameters:
+      - description: Filter by region ID
+        in: query
+        name: region_id
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/dto.PoolListResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "504":
+          description: Gateway Timeout
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+      summary: List resource pools
+      tags:
+      - admin
+    post:
+      consumes:
+      - application/json
+      description: Creates the supply of one resource kind in a region.
+      parameters:
+      - description: Pool
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/dto.PoolRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/dto.PoolResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "504":
+          description: Gateway Timeout
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+      summary: Create a resource pool
+      tags:
+      - admin
+  /v1/admin/pools/{regionID}/{kind}:
+    patch:
+      consumes:
+      - application/json
+      description: Changes total capacity only when the new total still covers reserved
+        and allocated capacity.
+      parameters:
+      - description: Region ID
+        in: path
+        name: regionID
+        required: true
+        type: string
+      - description: Resource kind
+        enum:
+        - cpu
+        - ram
+        - storage
+        - gpu
+        - public_ip
+        - managed_postgres
+        - managed_kubernetes
+        in: path
+        name: kind
+        required: true
+        type: string
+      - description: New total
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/dto.UpdatePoolRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/dto.PoolResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "504":
+          description: Gateway Timeout
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+      summary: Update pool total capacity
+      tags:
+      - admin
+  /v1/admin/products:
+    get:
+      parameters:
+      - description: Filter by region ID
+        in: query
+        name: region_id
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/dto.ProductListResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "504":
+          description: Gateway Timeout
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+      summary: List products
+      tags:
+      - admin
+    post:
+      consumes:
+      - application/json
+      description: Creates a sellable SKU and its per-instance resource recipe.
+      parameters:
+      - description: Product
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/dto.ProductRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/dto.ProductResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "504":
+          description: Gateway Timeout
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+      summary: Create a product
+      tags:
+      - admin
+  /v1/admin/products/{productID}:
+    patch:
+      consumes:
+      - application/json
+      description: Updates active, hold_ttl_seconds or sales_limit. A null sales_limit
+        removes the cap.
+      parameters:
+      - description: Product ID
+        in: path
+        name: productID
+        required: true
+        type: string
+      - description: Product fields to update
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/dto.ProductUpdateRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/dto.ProductResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "504":
+          description: Gateway Timeout
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+      summary: Update mutable product fields
+      tags:
+      - admin
+  /v1/admin/regions:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/dto.RegionListResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "504":
+          description: Gateway Timeout
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+      summary: List regions
+      tags:
+      - admin
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Region
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/dto.NamedResourceRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/dto.RegionResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "504":
+          description: Gateway Timeout
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+      summary: Create a region
+      tags:
+      - admin
+  /v1/admin/sweep:
+    post:
+      consumes:
+      - application/json
+      description: Expires up to limit overdue holds immediately and returns their
+        capacity. A non-positive or omitted limit defaults to 50.
+      parameters:
+      - description: Optional sweep limit
+        in: body
+        name: request
+        schema:
+          $ref: '#/definitions/dto.SweepRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/dto.SweepResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "504":
+          description: Gateway Timeout
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+      summary: Expire overdue holds
+      tags:
+      - admin
+  /v1/allocations:
+    post:
+      consumes:
+      - application/json
+      description: Atomically reserves all resources for a temporary hold. The idempotency
+        key and client request ID are required.
+      parameters:
+      - description: Idempotency key
+        in: header
+        name: Idempotency-Key
+        required: true
+        type: string
+      - default: api
+        description: Actor recorded in the audit log
+        in: header
+        name: X-Actor
+        type: string
+      - description: Reservation request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/dto.ReserveRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Idempotent replay
+          headers:
+            Idempotent-Replayed:
+              description: true when this key already completed
+              type: string
+          schema:
+            $ref: '#/definitions/dto.AllocationResponse'
+        "201":
+          description: Created
+          headers:
+            Location:
+              description: Path of the created allocation
+              type: string
+          schema:
+            $ref: '#/definitions/dto.AllocationResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "504":
+          description: Gateway Timeout
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+      summary: Reserve product capacity
+      tags:
+      - allocations
+  /v1/allocations/{allocationID}:
+    get:
+      description: Returns the current allocation state for its owning customer.
+      parameters:
+      - description: Allocation ID
+        in: path
+        name: allocationID
+        required: true
+        type: string
+      - description: Owning customer ID
+        in: query
+        name: customer_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/dto.AllocationResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "504":
+          description: Gateway Timeout
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+      summary: Get an allocation
+      tags:
+      - allocations
+  /v1/allocations/{allocationID}/cancel:
+    post:
+      consumes:
+      - application/json
+      description: Cancels an open hold and returns its reserved capacity. Repeating
+        a successful call is idempotent.
+      parameters:
+      - description: Allocation ID
+        in: path
+        name: allocationID
+        required: true
+        type: string
+      - description: Idempotency key
+        in: header
+        name: Idempotency-Key
+        required: true
+        type: string
+      - default: api
+        description: Actor recorded in the audit log
+        in: header
+        name: X-Actor
+        type: string
+      - description: Owning customer
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/dto.LifecycleRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          headers:
+            Idempotent-Replayed:
+              description: true when this key already completed
+              type: string
+          schema:
+            $ref: '#/definitions/dto.AllocationResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "504":
+          description: Gateway Timeout
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+      summary: Cancel a held allocation
+      tags:
+      - allocations
+  /v1/allocations/{allocationID}/commit:
+    post:
+      consumes:
+      - application/json
+      description: Converts an open hold into committed internal capacity after reserving
+        a wallet charge outside any database transaction. The settle-or-release outcome
+        is stored and delivered to the wallet asynchronously. External resource provisioning
+        is asynchronous and is not awaited. Successful responses return status committed.
+        Wallet decline is a sticky 422. Successful replay returns current allocation
+        state (committed or allocated).
+      parameters:
+      - description: Allocation ID
+        in: path
+        name: allocationID
+        required: true
+        type: string
+      - description: Idempotency key
+        in: header
+        name: Idempotency-Key
+        required: true
+        type: string
+      - default: api
+        description: Actor recorded in the audit log
+        in: header
+        name: X-Actor
+        type: string
+      - description: Owning customer
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/dto.LifecycleRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          headers:
+            Idempotent-Replayed:
+              description: true when this key already completed
+              type: string
+            Location:
+              description: Path of the allocation
+              type: string
+          schema:
+            $ref: '#/definitions/dto.AllocationResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "504":
+          description: Gateway Timeout
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+      summary: Commit a held allocation
+      tags:
+      - allocations
+  /v1/allocations/{allocationID}/events:
+    get:
+      description: Returns the ordered audit trail for an allocation owned by the
+        customer.
+      parameters:
+      - description: Allocation ID
+        in: path
+        name: allocationID
+        required: true
+        type: string
+      - description: Owning customer ID
+        in: query
+        name: customer_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/dto.EventListResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "504":
+          description: Gateway Timeout
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+      summary: List allocation events
+      tags:
+      - allocations
+  /v1/allocations/{allocationID}/release:
+    post:
+      consumes:
+      - application/json
+      description: Returns allocated capacity to internal pools after the trusted
+        caller confirms the external resource was destroyed. Performs internal capacity
+        accounting only; does not call an external deprovisioning API. Release of
+        a committed allocation is limited to wallet, resource-service, reconciliation,
+        and provisioning recovery. Repeating a successful call is idempotent.
+      parameters:
+      - description: Allocation ID
+        in: path
+        name: allocationID
+        required: true
+        type: string
+      - description: Idempotency key
+        in: header
+        name: Idempotency-Key
+        required: true
+        type: string
+      - default: api
+        description: Actor recorded in the audit log
+        in: header
+        name: X-Actor
+        type: string
+      - description: Owning customer
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/dto.LifecycleRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          headers:
+            Idempotent-Replayed:
+              description: true when this key already completed
+              type: string
+          schema:
+            $ref: '#/definitions/dto.AllocationResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "504":
+          description: Gateway Timeout
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+      summary: Release committed capacity
+      tags:
+      - allocations
+  /v1/capacity:
+    get:
+      description: Returns products and the capacity currently sellable to a customer
+        after pool, contract, quota and sales-limit checks.
+      parameters:
+      - description: Customer ID bound by the upstream gateway; omission is for authorized
+          internal callers only
+        in: query
+        name: customer_id
+        type: string
+      - description: Filter by region ID
+        in: query
+        name: region_id
+        type: string
+      - description: Filter by product ID
+        in: query
+        name: product_id
+        type: string
+      - description: Page size (default 50, maximum 200)
+        in: query
+        name: limit
+        type: integer
+      - description: Cursor from previous page; keep filters unchanged
+        in: query
+        name: cursor
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/dto.CapacityReportResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "504":
+          description: Gateway Timeout
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+      summary: Show sellable capacity
+      tags:
+      - allocations
+  /v1/customers/{customerID}/allocations:
+    get:
+      description: Returns persisted customer allocation history in newest-first order
+        with non-locking keyset pagination. Overdue holds remain held until a lifecycle
+        operation or sweeper persists expiration. Cursors are versioned and bound
+        to customer and status filters.
+      parameters:
+      - description: Customer ID
+        in: path
+        name: customerID
+        required: true
+        type: string
+      - description: Allocation status
+        enum:
+        - held
+        - committed
+        - allocated
+        - cancelled
+        - expired
+        - released
+        in: query
+        name: status
+        type: string
+      - description: Pagination cursor
+        in: query
+        name: cursor
+        type: string
+      - description: Page size, default 50 and maximum 200
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/dto.AllocationPageResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "504":
+          description: Gateway Timeout
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+      summary: List customer allocations
+      tags:
+      - allocations
+  /v1/customers/{customerID}/client-requests/{clientRequestID}:
+    get:
+      description: Recovers a persisted allocation when the original reservation response
+        was lost, independently of idempotency-record retention. A 404 can also mean
+        the reservation is still in progress; retry the original POST with the same
+        customer ID, Idempotency-Key, client request ID, and payload.
+      parameters:
+      - description: Customer ID
+        in: path
+        name: customerID
+        required: true
+        type: string
+      - description: Client request ID
+        in: path
+        name: clientRequestID
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/dto.AllocationResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "504":
+          description: Gateway Timeout
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+      summary: Find an allocation by client request ID
+      tags:
+      - allocations
+schemes:
+- http
+swagger: "2.0"
+tags:
+- description: Process liveness and readiness
+  name: health
+- description: Customer capacity and allocation lifecycle
+  name: allocations
+- description: Catalog, contracts, and the hold sweep
+  name: admin

@@ -95,6 +95,7 @@ type AllocationRow struct {
 	CreatedAt          time.Time  `gorm:"column:created_at;autoCreateTime:false;autoUpdateTime:false;default:now()"`
 	UpdatedAt          time.Time  `gorm:"column:updated_at;autoCreateTime:false;autoUpdateTime:false;default:now()"`
 	ExternalResourceID *string    `gorm:"column:external_resource_id"`
+	WalletAttempt      int        `gorm:"column:wallet_attempt"`
 	ProvisionAttempts  int        `gorm:"column:provision_attempts"`
 	NextRetryAt        *time.Time `gorm:"column:next_retry_at"`
 	LastProvisionError *string    `gorm:"column:last_provision_error"`
@@ -120,7 +121,7 @@ func allocFromRow(r AllocationRow) (model.Allocation, error) {
 		ID: r.ID, CustomerID: r.CustomerID, ProductID: r.ProductID, RegionID: r.RegionID,
 		Quantity: r.Quantity, Status: model.Status(r.Status), Lines: lines, Metadata: meta,
 		ExpiresAt: r.ExpiresAt.UTC(), CreatedAt: r.CreatedAt.UTC(), UpdatedAt: r.UpdatedAt.UTC(),
-		ProvisionAttempts: r.ProvisionAttempts,
+		WalletAttempt: r.WalletAttempt, ProvisionAttempts: r.ProvisionAttempts,
 	}
 	if r.ClientRequestID != nil {
 		a.ClientRequestID = *r.ClientRequestID

@@ -31,24 +31,54 @@ type WalletAuthorization struct {
 	CustomerID   string `json:"customer_id"`
 	ProductID    string `json:"product_id"`
 	Quantity     int    `json:"quantity"`
+	Attempt      int    `json:"attempt"`
 }
 
+const (
+	WalletOutcomeCommitted  = "committed"
+	WalletOutcomeRolledBack = "rolled_back"
+)
+
 // WalletAuthorizer reserves a charge for a held allocation. It does not settle
-// or refund; the commit outcome is published separately.
+// or release; that outcome is stored and delivered separately.
 type WalletAuthorizer interface {
 	Reserve(context.Context, WalletAuthorization) (bool, error)
 }
 
-// WalletResult is the commit outcome published on the Redis channel.
-type WalletResult struct {
+// WalletOutcome tells the wallet to settle or release one reservation attempt.
+type WalletOutcome struct {
 	AllocationID string `json:"allocation_id"`
 	Outcome      string `json:"outcome"`
+	Attempt      int    `json:"attempt"`
 }
 
-// WalletResultPublisher publishes one commit outcome. A publish failure must not
-// change the HTTP result of the commit that already finished.
-type WalletResultPublisher interface {
-	Publish(context.Context, WalletResult) error
+// WalletNotifier delivers one stored commit outcome. The caller retries until
+// this succeeds. A 2xx response means the outcome was applied or already applied.
+type WalletNotifier interface {
+	Notify(context.Context, WalletOutcome) error
+}
+
+// DueWalletNotice is one undelivered wallet outcome joined to its allocation.
+type DueWalletNotice struct {
+	AllocationID  string
+	Outcome       string
+	Attempt       int
+	Attempts      int
+	Status        model.Status
+	WalletAttempt int
+}
+
+// WalletNoticeRepository stores commit outcomes in the same database as the
+// allocation so delivery can wait until the wallet is up.
+type WalletNoticeRepository interface {
+	BeginTx(ctx context.Context) (*gorm.DB, error)
+	CommitTx(tx *gorm.DB) error
+	UpsertCommitted(ctx context.Context, tx *gorm.DB, allocationID string, attempt int) error
+	UpsertRollback(ctx context.Context, tx *gorm.DB, allocationID string, attempt int, delay time.Duration) error
+	ListDue(ctx context.Context, limit int) ([]DueWalletNotice, error)
+	MarkDelivered(ctx context.Context, allocationID, outcome string, attempt int) error
+	Defer(ctx context.Context, allocationID, outcome string, attempt, attempts int, deliverAt time.Time) error
+	PromoteCommitted(ctx context.Context, allocationID string, attempt int) error
 }
 
 type ProvisionRequest struct {
@@ -246,6 +276,9 @@ type AllocationRepository interface {
 	StopProvisionRetries(ctx context.Context, tx *gorm.DB, id, leaseToken, errMsg string) error
 	ListAllocatedPage(ctx context.Context, afterID string, limit int) ([]model.Allocation, error)
 	ExistsByClientRequest(ctx context.Context, tx *gorm.DB, customerID string, clientRequestID string) (bool, error)
+	// NextWalletAttempt increments the held allocation's attempt and returns it.
+	// A zero attempt means the row is no longer held.
+	NextWalletAttempt(ctx context.Context, customerID, allocationID string) (int, error)
 }
 
 type DueHold struct {

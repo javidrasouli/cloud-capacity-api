@@ -304,3 +304,23 @@ func (r *AllocationRepository) ExistsByClientRequest(ctx context.Context, tx *go
 		Count(&count).Error
 	return count > 0, err
 }
+
+func (r *AllocationRepository) NextWalletAttempt(ctx context.Context, customerID, allocationID string) (int, error) {
+	var rows []struct {
+		WalletAttempt int `gorm:"column:wallet_attempt"`
+	}
+	err := r.DB.WithContext(ctx).Raw(`
+		UPDATE allocations
+		SET wallet_attempt = wallet_attempt + 1,
+		    updated_at = NOW()
+		WHERE id = ? AND customer_id = ? AND status = 'held'
+		RETURNING wallet_attempt
+	`, allocationID, customerID).Scan(&rows).Error
+	if err != nil {
+		return 0, err
+	}
+	if len(rows) == 0 {
+		return 0, nil
+	}
+	return rows[0].WalletAttempt, nil
+}
