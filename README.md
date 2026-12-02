@@ -100,14 +100,14 @@ Lock order inside a reservation: idempotency key, allocation, customer, pools (b
 | `GET` | `/v1/allocations/{id}/events` | Audit events |
 | `POST` | `/v1/allocations/{id}/commit` | Finalize a hold |
 | `POST` | `/v1/allocations/{id}/cancel` | Drop a hold |
-| `POST` | `/v1/allocations/{id}/release` | Return committed or allocated capacity |
-| `POST` | `/internal/allocations/{id}/release` | Same release for `X-Actor: wallet` or `resource-service`, including a still-committed allocation |
+| `POST` | `/v1/allocations/{id}/release` | Return allocated capacity |
+| `POST` | `/v1/admin/allocations/{id}/release` | Release a committed or allocated allocation |
 | `GET` | `/v1/customers/{id}/allocations` | List a customer's allocations |
 | `GET` | `/v1/customers/{id}/client-requests/{clientRequestId}` | Recover a reservation by client id |
 
 Capacity query parameters: `customer_id`, `region_id`, `product_id`, `limit` (default 50, max 200), `cursor`. Allocation lists also accept `status`.
 
-Admin routes live under `/v1/admin`: regions, pools, products, customers, and `PUT /v1/admin/customers/{id}/contract`. `POST /v1/admin/sweep` expires due holds.
+Admin routes live under `/v1/admin`: regions, pools, products, customers, and `PUT /v1/admin/customers/{id}/contract`. `POST /v1/admin/allocations/{id}/release` releases a committed or allocated allocation. `POST /v1/admin/sweep` expires due holds.
 
 Business failures return `{"code": <int>, "error": "<message>"}`. `409` means a conflict such as insufficient pool capacity. `422` means a contract, quota, sales-limit, or wallet refusal.
 

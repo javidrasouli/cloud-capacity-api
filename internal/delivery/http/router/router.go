@@ -86,8 +86,8 @@ func New(
 	adminRoutes.GET("/customers", adminHandler.ListCustomers)
 	adminRoutes.GET("/customers/:customerID", adminHandler.GetCustomer)
 	adminRoutes.PUT("/customers/:customerID/contract", adminHandler.PutContract)
+	adminRoutes.POST("/allocations/:allocationID/release", adminHandler.Release)
 	engine.POST("/v1/admin/sweep", middleware.Timeout(timeouts.Sweep), adminHandler.Sweep)
-	engine.POST("/internal/allocations/:allocationID/release", middleware.Timeout(timeouts.Request), allocationHandler.InternalRelease)
 
 	return middleware.Boundary(log, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		escaped := r.URL.EscapedPath()

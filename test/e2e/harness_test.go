@@ -140,6 +140,7 @@ func newEnv(t *testing.T, cfg envConfig) *env {
 			IdempotencyTTL:  cfg.IdempotencyTTL,
 			HoldTTLOverride: cfg.HoldTTLOverride,
 			Wallet:          wallet,
+			Notifier:        wallet,
 			Notices:         notices,
 			Metrics:         nil,
 		},
@@ -173,7 +174,7 @@ func newEnv(t *testing.T, cfg envConfig) *env {
 		},
 	)
 
-	adminUC := usecase.NewAdminUseCase(regions, pools, products, customers, store, workers)
+	adminUC := usecase.NewAdminUseCase(regions, pools, products, customers, store, workers, allocUC)
 
 	allocH := handler.NewAllocationHandler(allocUC, log)
 	adminH := handler.NewAdminHandler(adminUC, log)

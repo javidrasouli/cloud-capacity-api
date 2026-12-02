@@ -25,6 +25,7 @@ type AllocationOptions struct {
 	IdempotencyTTL  time.Duration
 	HoldTTLOverride time.Duration
 	Wallet          ports.WalletAuthorizer
+	Notifier        ports.WalletNotifier
 	Notices         ports.WalletNoticeRepository
 	Metrics         *telemetry.Metrics
 }
@@ -42,6 +43,7 @@ type AllocationUseCase struct {
 	idemTTL         time.Duration
 	holdOverride    time.Duration
 	wallet          ports.WalletAuthorizer
+	notifier        ports.WalletNotifier
 	notices         ports.WalletNoticeRepository
 	metrics         *telemetry.Metrics
 }
@@ -71,6 +73,7 @@ func NewAllocationUseCase(
 		idemTTL:         opt.IdempotencyTTL,
 		holdOverride:    opt.HoldTTLOverride,
 		wallet:          opt.Wallet,
+		notifier:        opt.Notifier,
 		notices:         opt.Notices,
 		metrics:         opt.Metrics,
 	}

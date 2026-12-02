@@ -49,7 +49,17 @@ func (w *Workers) ProcessProvisionBatch(ctx context.Context) (int, error) {
 	}
 	defer tx.Rollback()
 
-	claimed, err = w.allocations.ClaimPendingProvisioning(ctx, tx, cfg.LeaseDuration, cfg.BatchSize)
+	limit := cfg.BatchSize
+	// The lease is stamped once, at claim. Each item can spend a full Timeout.
+	slots := int((cfg.LeaseDuration - cfg.Timeout) / cfg.Timeout)
+	if slots < 1 {
+		slots = 1
+	}
+	if slots < limit {
+		limit = slots
+	}
+
+	claimed, err = w.allocations.ClaimPendingProvisioning(ctx, tx, cfg.LeaseDuration, limit)
 	if err != nil {
 		return 0, err
 	}
@@ -104,7 +114,16 @@ func (w *Workers) provisionOne(ctx context.Context, alloc model.Allocation) (err
 		RegionID:           alloc.RegionID,
 	})
 	lookupSpan.End()
-	if lookupErr == nil && looked.Outcome == ports.ResourceExists && looked.ExternalResourceID != "" {
+	if lookupErr != nil || looked.Outcome == ports.ResourceUnknown {
+		result = "retry"
+		reason := lookupErr
+		if reason == nil {
+			reason = ports.ErrProvisionAmbiguous
+		}
+		err = w.persistProvisionFailure(ctx, alloc, leaseToken, reason)
+		return err
+	}
+	if looked.Outcome == ports.ResourceExists && looked.ExternalResourceID != "" {
 		err = w.finalizeProvisioned(ctx, alloc.ID, leaseToken, looked.ExternalResourceID)
 		if err == nil {
 			result = "allocated"
@@ -158,9 +177,6 @@ func (w *Workers) finalizeProvisioned(ctx context.Context, allocationID, leaseTo
 	}
 	err = w.allocations.MarkAllocated(ctx, tx, allocationID, leaseToken, externalID)
 	if err != nil {
-		if errors.Is(err, ports.ErrBusy) {
-			return nil
-		}
 		return err
 	}
 	if err := w.audit.Append(ctx, tx, model.AuditEvent{

@@ -35,91 +35,6 @@ const docTemplate = `{
                 }
             }
         },
-        "/internal/allocations/{allocationID}/release": {
-            "post": {
-                "description": "Same body and idempotency key as the customer release route. X-Actor must be wallet or resource-service. Those actors may release a committed allocation.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "allocations"
-                ],
-                "summary": "Release an allocation for an internal caller",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Allocation ID",
-                        "name": "allocationID",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "description": "Idempotency key",
-                        "name": "Idempotency-Key",
-                        "in": "header",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "description": "wallet or resource-service",
-                        "name": "X-Actor",
-                        "in": "header",
-                        "required": true
-                    },
-                    {
-                        "description": "Owning customer",
-                        "name": "request",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/dto.LifecycleRequest"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/dto.AllocationResponse"
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/dto.ErrorResponse"
-                        }
-                    },
-                    "403": {
-                        "description": "Forbidden",
-                        "schema": {
-                            "$ref": "#/definitions/dto.ErrorResponse"
-                        }
-                    },
-                    "404": {
-                        "description": "Not Found",
-                        "schema": {
-                            "$ref": "#/definitions/dto.ErrorResponse"
-                        }
-                    },
-                    "409": {
-                        "description": "Conflict",
-                        "schema": {
-                            "$ref": "#/definitions/dto.ErrorResponse"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/dto.ErrorResponse"
-                        }
-                    }
-                }
-            }
-        },
         "/readyz": {
             "get": {
                 "description": "Reports that the process is accepting traffic and Postgres answers.",
@@ -141,6 +56,90 @@ const docTemplate = `{
                         "description": "Service Unavailable",
                         "schema": {
                             "$ref": "#/definitions/dto.StatusResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/allocations/{allocationID}/release": {
+            "post": {
+                "description": "Returns committed or allocated capacity to internal pools. The customer release route refuses a committed allocation while provisioning may still succeed. Does not call an external destroy API and does not refund the wallet charge. Repeating a successful call is idempotent.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin"
+                ],
+                "summary": "Release a committed allocation",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Allocation ID",
+                        "name": "allocationID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Idempotency key",
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "description": "Owning customer",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.LifecycleRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.AllocationResponse"
+                        },
+                        "headers": {
+                            "Idempotent-Replayed": {
+                                "type": "string",
+                                "description": "true when this key already completed"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "504": {
+                        "description": "Gateway Timeout",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
                         }
                     }
                 }
@@ -1292,7 +1291,7 @@ const docTemplate = `{
         },
         "/v1/allocations/{allocationID}/release": {
             "post": {
-                "description": "Returns allocated capacity to internal pools after the trusted caller confirms the external resource was destroyed. Performs internal capacity accounting only; does not call an external deprovisioning API. Release of a committed allocation is limited to wallet, resource-service, reconciliation, and provisioning recovery. Repeating a successful call is idempotent.",
+                "description": "Returns allocated capacity to internal pools. A committed allocation stays until provisioning finishes; the admin route or the reconciliation worker releases that capacity. Does not call an external destroy API. Repeating a successful call is idempotent.",
                 "consumes": [
                     "application/json"
                 ],
@@ -1302,7 +1301,7 @@ const docTemplate = `{
                 "tags": [
                     "allocations"
                 ],
-                "summary": "Release committed capacity",
+                "summary": "Release allocated capacity",
                 "parameters": [
                     {
                         "type": "string",

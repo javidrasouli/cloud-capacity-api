@@ -80,7 +80,7 @@ The sweep repeats that expiry for due holds without a customer request.
 
 ## Release
 
-`POST /v1/allocations/{id}/release` returns `allocated` capacity to the pools. A still-`committed` allocation can be released only by a trusted actor: `wallet`, `resource-service`, reconciliation, or provisioning recovery. This route does not call an external destroy API and does not refund the wallet charge.
+`POST /v1/allocations/{id}/release` returns `allocated` capacity to the pools. A still-`committed` allocation is refused while provisioning may still succeed. This route does not call an external destroy API and does not refund the wallet charge.
 
 ```mermaid
 sequenceDiagram
@@ -90,15 +90,15 @@ sequenceDiagram
 
   Caller->>API: POST release
   API->>DB: lock allocation and pools
-  alt allocated, or committed for a trusted actor
+  alt allocated
     DB-->>API: status released, allocated freed
     API-->>Caller: 200
-  else committed for a customer
+  else committed
     API-->>Caller: 409 still provisioning
   end
 ```
 
-`POST /internal/allocations/{id}/release` uses the same body. `X-Actor` must be `wallet` or `resource-service`.
+`POST /v1/admin/allocations/{id}/release` uses the same body and idempotency key. It may release a `committed` allocation. The reconciliation worker does the same after lookup reports the resource missing, through its own usecase rather than this route.
 
 ## Provisioning
 

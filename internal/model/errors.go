@@ -345,10 +345,6 @@ var (
 		EN: "Internal server error", FA: "خطای داخلی سرور",
 		ErrorCode: 183, StatusCode: http.StatusInternalServerError,
 	}
-	ErrInternalActor = ErrorType{
-		EN: "This actor cannot release an allocation", FA: "این فراخواننده نمی‌تواند تخصیص را آزاد کند",
-		ErrorCode: 184, StatusCode: http.StatusForbidden,
-	}
 )
 
 // Error implements the error interface for ErrorType.

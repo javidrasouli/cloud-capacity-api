@@ -2,8 +2,8 @@
 
 // Scenario: Many clients race to reserve a SKU with very limited pool capacity.
 // Inputs: 100 concurrent reserve requests, quantity 1, distinct client_request_id and idempotency keys.
-// Conditions: public_ip pool total set to 2 via admin PATCH before the race.
-// Expected: Exactly 2 holds succeed (201), the rest fail with 409; reserved counter never exceeds 2.
+// Conditions: CPU pool total patched to 2000. Each hold takes 1000.
+// Expected: Exactly 2 holds succeed (201), the rest fail with 409; reserved counter is 2000.
 package e2e
 
 import (

@@ -19,8 +19,6 @@ const (
 	opCancel  = "cancel"
 	opRelease = "release"
 
-	actorProvisionFail = "provisioning-recovery"
-
 	// walletRollbackDelay lets a fast commit retry replace rolled_back with committed
 	// before the worker releases the reservation.
 	walletRollbackDelay = 30 * time.Second
@@ -31,6 +29,7 @@ const (
 type walletSettle struct {
 	attempt  int
 	recorded bool
+	stale    bool
 }
 
 func (uc *AllocationUseCase) Commit(ctx context.Context, in ports.LifecycleInput) (res ports.Result, err error) {
@@ -42,13 +41,25 @@ func (uc *AllocationUseCase) Commit(ctx context.Context, in ports.LifecycleInput
 func (uc *AllocationUseCase) Cancel(ctx context.Context, in ports.LifecycleInput) (res ports.Result, err error) {
 	defer func() { uc.recordAllocation(ctx, opCancel, res, err) }()
 
-	return uc.transition(ctx, in, opCancel)
+	return uc.transition(ctx, in, opCancel, "")
 }
 
 func (uc *AllocationUseCase) Release(ctx context.Context, in ports.LifecycleInput) (res ports.Result, err error) {
 	defer func() { uc.recordAllocation(ctx, opRelease, res, err) }()
 
-	return uc.transition(ctx, in, opRelease)
+	return uc.transition(ctx, in, opRelease, "")
+}
+
+func (uc *AllocationUseCase) ReleaseMissing(ctx context.Context, in ports.LifecycleInput) (res ports.Result, err error) {
+	defer func() { uc.recordAllocation(ctx, opRelease, res, err) }()
+
+	return uc.transition(ctx, in, opRelease, "confirmed_external_absence")
+}
+
+func (uc *AllocationUseCase) releaseForAdmin(ctx context.Context, in ports.LifecycleInput) (res ports.Result, err error) {
+	defer func() { uc.recordAllocation(ctx, opRelease, res, err) }()
+
+	return uc.transition(ctx, in, opRelease, "admin")
 }
 
 func (uc *AllocationUseCase) commit(ctx context.Context, in ports.LifecycleInput) (ports.Result, error) {
@@ -72,7 +83,7 @@ func (uc *AllocationUseCase) commit(ctx context.Context, in ports.LifecycleInput
 		}
 		if rec.Complete {
 			return retry(ctx, func() (ports.Result, error) {
-				return uc.transitionOnce(ctx, in, opCommit, hash, nil)
+				return uc.transitionOnce(ctx, in, opCommit, hash, nil, "")
 			})
 		}
 	} else if !errors.Is(err, ports.ErrNotFound) {
@@ -98,12 +109,24 @@ func (uc *AllocationUseCase) commit(ctx context.Context, in ports.LifecycleInput
 	settle := &walletSettle{attempt: attempt}
 	result, err := retry(ctx, func() (ports.Result, error) {
 		settle.recorded = false
-		return uc.transitionOnce(ctx, in, opCommit, hash, settle)
+		settle.stale = false
+		return uc.transitionOnce(ctx, in, opCommit, hash, settle, "")
 	})
 	if err != nil {
 		settle.recorded = false
 	}
 	if reserved && !settle.recorded {
+		if settle.stale && uc.notifier != nil {
+			nerr := uc.notifier.Notify(ctx, ports.WalletOutcome{
+				AllocationID: in.AllocationID,
+				Outcome:      ports.WalletOutcomeRolledBack,
+				Attempt:      attempt,
+			})
+			if nerr == nil {
+				return result, err
+			}
+			logger.GetLogger().Error("release stale wallet attempt", zap.Error(nerr), zap.String("allocation_id", in.AllocationID))
+		}
 		uc.recordWalletRollback(ctx, in.AllocationID, attempt)
 	}
 	return result, err
@@ -233,7 +256,7 @@ func (uc *AllocationUseCase) persistWalletDecline(ctx context.Context, in ports.
 	return uc.commitResult(tx, result)
 }
 
-func (uc *AllocationUseCase) transition(ctx context.Context, in ports.LifecycleInput, op string) (ports.Result, error) {
+func (uc *AllocationUseCase) transition(ctx context.Context, in ports.LifecycleInput, op, committedReason string) (ports.Result, error) {
 	ctx, span := tracer.Start(ctx, op)
 	defer span.End()
 
@@ -248,11 +271,11 @@ func (uc *AllocationUseCase) transition(ctx context.Context, in ports.LifecycleI
 	}
 
 	return retry(ctx, func() (ports.Result, error) {
-		return uc.transitionOnce(ctx, in, op, hash, nil)
+		return uc.transitionOnce(ctx, in, op, hash, nil, committedReason)
 	})
 }
 
-func (uc *AllocationUseCase) transitionOnce(ctx context.Context, in ports.LifecycleInput, op, hash string, settle *walletSettle) (ports.Result, error) {
+func (uc *AllocationUseCase) transitionOnce(ctx context.Context, in ports.LifecycleInput, op, hash string, settle *walletSettle, committedReason string) (ports.Result, error) {
 	ctx, span := tracer.Start(ctx, op+".persist")
 	defer span.End()
 
@@ -288,7 +311,7 @@ func (uc *AllocationUseCase) transitionOnce(ctx context.Context, in ports.Lifecy
 		return ports.Result{}, repoError(err, "lock allocation")
 	}
 
-	result, err := uc.applyTransition(ctx, tx, claim.Record, alloc, in, op, settle)
+	result, err := uc.applyTransition(ctx, tx, claim.Record, alloc, in, op, settle, committedReason)
 	if err != nil {
 		return ports.Result{}, err
 	}
@@ -296,7 +319,7 @@ func (uc *AllocationUseCase) transitionOnce(ctx context.Context, in ports.Lifecy
 	return uc.commitResult(tx, result)
 }
 
-func (uc *AllocationUseCase) applyTransition(ctx context.Context, tx *gorm.DB, rec ports.IdempotencyRecord, alloc model.Allocation, in ports.LifecycleInput, op string, settle *walletSettle) (ports.Result, error) {
+func (uc *AllocationUseCase) applyTransition(ctx context.Context, tx *gorm.DB, rec ports.IdempotencyRecord, alloc model.Allocation, in ports.LifecycleInput, op string, settle *walletSettle, committedReason string) (ports.Result, error) {
 	var due bool
 	if alloc.Status == model.StatusHeld {
 		var err error
@@ -339,7 +362,7 @@ func (uc *AllocationUseCase) applyTransition(ctx context.Context, tx *gorm.DB, r
 		if alloc.Status == model.StatusReleased {
 			return uc.successAllocation(ctx, tx, rec, alloc)
 		}
-		return uc.releaseOpen(ctx, tx, rec, alloc, in)
+		return uc.releaseOpen(ctx, tx, rec, alloc, in, committedReason)
 	default:
 		return ports.Result{}, model.ErrUnknownLifecycle
 	}
@@ -364,7 +387,15 @@ func (uc *AllocationUseCase) successAllocation(ctx context.Context, tx *gorm.DB,
 
 func (uc *AllocationUseCase) commitOpen(ctx context.Context, tx *gorm.DB, rec ports.IdempotencyRecord, alloc model.Allocation, in ports.LifecycleInput, settle *walletSettle) (ports.Result, error) {
 	prev := alloc.Status
+	if prev == model.StatusHeld && settle != nil && settle.attempt > 0 && settle.attempt != alloc.WalletAttempt {
+		// Another commit moved wallet_attempt while this reserve was in flight.
+		settle.stale = true
+		return ports.Result{}, ports.ErrBusy
+	}
 	if prev == model.StatusCommitted || prev == model.StatusAllocated {
+		if settle != nil && settle.attempt > 0 && settle.attempt != alloc.WalletAttempt {
+			settle.stale = true
+		}
 		return uc.successAllocation(ctx, tx, rec, alloc)
 	}
 	if err := alloc.Commit(); err != nil {
@@ -416,9 +447,9 @@ func (uc *AllocationUseCase) cancelOpen(ctx context.Context, tx *gorm.DB, rec po
 	return uc.successAllocation(ctx, tx, rec, alloc)
 }
 
-func (uc *AllocationUseCase) releaseOpen(ctx context.Context, tx *gorm.DB, rec ports.IdempotencyRecord, alloc model.Allocation, in ports.LifecycleInput) (ports.Result, error) {
+func (uc *AllocationUseCase) releaseOpen(ctx context.Context, tx *gorm.DB, rec ports.IdempotencyRecord, alloc model.Allocation, in ports.LifecycleInput, committedReason string) (ports.Result, error) {
 	prev := alloc.Status
-	if prev == model.StatusCommitted && !allowsCommittedRelease(in.Call.Actor) {
+	if prev == model.StatusCommitted && committedReason == "" {
 		return uc.finishRefusal(ctx, tx, rec, in.Call, in.CustomerID,
 			model.ErrReleaseWhileProvisioning,
 			map[string]string{"allocation_id": alloc.ID})
@@ -443,16 +474,11 @@ func (uc *AllocationUseCase) releaseOpen(ctx context.Context, tx *gorm.DB, rec p
 		}
 		detail := map[string]string{}
 		if prev == model.StatusCommitted {
-			detail["reason"] = "confirmed_external_absence"
+			detail["reason"] = committedReason
 		}
 		if err := uc.audit(ctx, tx, alloc, model.EventReleased, in.Call, detail); err != nil {
 			return ports.Result{}, err
 		}
 	}
 	return uc.successAllocation(ctx, tx, rec, alloc)
-}
-
-func allowsCommittedRelease(actor string) bool {
-	return actor == ports.ActorReconciliation || actor == actorProvisionFail ||
-		actor == ports.ActorWallet || actor == ports.ActorResourceService
 }

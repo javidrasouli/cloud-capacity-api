@@ -139,11 +139,11 @@ func (c *Client) Lookup(ctx context.Context, in ports.ResourceLookupRequest) (po
 			id = in.ExternalResourceID
 		}
 		if id == "" {
-			id = "res_" + in.AllocationID
+			return ports.ResourceLookupResult{Outcome: ports.ResourceUnknown}, nil
 		}
 		return ports.ResourceLookupResult{Outcome: ports.ResourceExists, ExternalResourceID: id}, nil
 	case status == http.StatusNotFound:
-		return ports.ResourceLookupResult{Outcome: ports.ResourceUnknown}, nil
+		return ports.ResourceLookupResult{Outcome: ports.ResourceNotFound}, nil
 	case status == http.StatusUnauthorized || status == http.StatusForbidden:
 		return ports.ResourceLookupResult{Outcome: ports.ResourceUnknown}, nil
 	case status >= 500 || status == http.StatusTooManyRequests:
@@ -251,7 +251,7 @@ func (c *Client) get(ctx context.Context, path string) (int, []byte, error) {
 func idempotencyKey(input any) string {
 	switch request := input.(type) {
 	case ports.WalletAuthorization:
-		return request.AllocationID
+		return request.AllocationID + ":" + strconv.Itoa(request.Attempt)
 	case ports.WalletOutcome:
 		return request.AllocationID + ":" + request.Outcome + ":" + strconv.Itoa(request.Attempt)
 	case ports.ProvisionRequest:

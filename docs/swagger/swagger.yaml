@@ -454,64 +454,6 @@ paths:
       summary: Liveness
       tags:
       - health
-  /internal/allocations/{allocationID}/release:
-    post:
-      consumes:
-      - application/json
-      description: Same body and idempotency key as the customer release route. X-Actor
-        must be wallet or resource-service. Those actors may release a committed allocation.
-      parameters:
-      - description: Allocation ID
-        in: path
-        name: allocationID
-        required: true
-        type: string
-      - description: Idempotency key
-        in: header
-        name: Idempotency-Key
-        required: true
-        type: string
-      - description: wallet or resource-service
-        in: header
-        name: X-Actor
-        required: true
-        type: string
-      - description: Owning customer
-        in: body
-        name: request
-        required: true
-        schema:
-          $ref: '#/definitions/dto.LifecycleRequest'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/dto.AllocationResponse'
-        "400":
-          description: Bad Request
-          schema:
-            $ref: '#/definitions/dto.ErrorResponse'
-        "403":
-          description: Forbidden
-          schema:
-            $ref: '#/definitions/dto.ErrorResponse'
-        "404":
-          description: Not Found
-          schema:
-            $ref: '#/definitions/dto.ErrorResponse'
-        "409":
-          description: Conflict
-          schema:
-            $ref: '#/definitions/dto.ErrorResponse'
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/dto.ErrorResponse'
-      summary: Release an allocation for an internal caller
-      tags:
-      - allocations
   /readyz:
     get:
       description: Reports that the process is accepting traffic and Postgres answers.
@@ -529,6 +471,65 @@ paths:
       summary: Readiness
       tags:
       - health
+  /v1/admin/allocations/{allocationID}/release:
+    post:
+      consumes:
+      - application/json
+      description: Returns committed or allocated capacity to internal pools. The
+        customer release route refuses a committed allocation while provisioning may
+        still succeed. Does not call an external destroy API and does not refund the
+        wallet charge. Repeating a successful call is idempotent.
+      parameters:
+      - description: Allocation ID
+        in: path
+        name: allocationID
+        required: true
+        type: string
+      - description: Idempotency key
+        in: header
+        name: Idempotency-Key
+        required: true
+        type: string
+      - description: Owning customer
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/dto.LifecycleRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          headers:
+            Idempotent-Replayed:
+              description: true when this key already completed
+              type: string
+          schema:
+            $ref: '#/definitions/dto.AllocationResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "504":
+          description: Gateway Timeout
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+      summary: Release a committed allocation
+      tags:
+      - admin
   /v1/admin/customers:
     get:
       produces:
@@ -1302,11 +1303,10 @@ paths:
     post:
       consumes:
       - application/json
-      description: Returns allocated capacity to internal pools after the trusted
-        caller confirms the external resource was destroyed. Performs internal capacity
-        accounting only; does not call an external deprovisioning API. Release of
-        a committed allocation is limited to wallet, resource-service, reconciliation,
-        and provisioning recovery. Repeating a successful call is idempotent.
+      description: Returns allocated capacity to internal pools. A committed allocation
+        stays until provisioning finishes; the admin route or the reconciliation worker
+        releases that capacity. Does not call an external destroy API. Repeating a
+        successful call is idempotent.
       parameters:
       - description: Allocation ID
         in: path
@@ -1364,7 +1364,7 @@ paths:
           description: Gateway Timeout
           schema:
             $ref: '#/definitions/dto.ErrorResponse'
-      summary: Release committed capacity
+      summary: Release allocated capacity
       tags:
       - allocations
   /v1/capacity:

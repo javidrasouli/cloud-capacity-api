@@ -488,6 +488,59 @@ func (h *AdminHandler) PutContract(c *gin.Context) {
 	writeJSON(c.Writer, http.StatusOK, dto.Contract(saved))
 }
 
+// Release godoc
+// @Summary Release a committed allocation
+// @Description Returns committed or allocated capacity to internal pools. The customer release route refuses a committed allocation while provisioning may still succeed. Does not call an external destroy API and does not refund the wallet charge. Repeating a successful call is idempotent.
+// @Tags admin
+// @Accept json
+// @Produce json
+// @Param allocationID path string true "Allocation ID"
+// @Param Idempotency-Key header string true "Idempotency key"
+// @Param request body dto.LifecycleRequest true "Owning customer"
+// @Success 200 {object} dto.AllocationResponse
+// @Header 200 {string} Idempotent-Replayed "true when this key already completed"
+// @Failure 400 {object} dto.ErrorResponse
+// @Failure 404 {object} dto.ErrorResponse
+// @Failure 409 {object} dto.ErrorResponse
+// @Failure 500 {object} dto.ErrorResponse
+// @Failure 504 {object} dto.ErrorResponse
+// @Router /v1/admin/allocations/{allocationID}/release [post]
+func (h *AdminHandler) Release(c *gin.Context) {
+	var body dto.LifecycleRequest
+	if err := decode(c.Request, &body); err != nil {
+		writeErr(c, h.log, err)
+		return
+	}
+	idempotencyKey, err := requireIdempotencyKey(c.GetHeader("Idempotency-Key"))
+	if err != nil {
+		writeErr(c, h.log, err)
+		return
+	}
+	customerID, err := requireCustomerID(body.CustomerID)
+	if err != nil {
+		writeErr(c, h.log, err)
+		return
+	}
+	allocationID, err := requireAllocationID(pathValue(c, "allocationID"))
+	if err != nil {
+		writeErr(c, h.log, err)
+		return
+	}
+	call := callFrom(c)
+	call.Actor = "admin"
+	res, err := h.svc.Release(c.Request.Context(), ports.LifecycleInput{
+		AllocationID:   allocationID,
+		CustomerID:     customerID,
+		IdempotencyKey: idempotencyKey,
+		Call:           call,
+	})
+	if err != nil {
+		writeErr(c, h.log, err)
+		return
+	}
+	writeResult(c.Writer, res)
+}
+
 // Sweep godoc
 // @Summary Expire overdue holds
 // @Description Expires up to limit overdue holds immediately and returns their capacity. A non-positive or omitted limit defaults to 50.

@@ -55,7 +55,7 @@ stateDiagram-v2
   held --> cancelled: cancel
   held --> expired: sweep or due lifecycle
   committed --> allocated: provision
-  committed --> released: trusted release
+  committed --> released: admin or reconciliation
   allocated --> released: release
 ```
 

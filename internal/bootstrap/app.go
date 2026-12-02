@@ -87,6 +87,7 @@ func Run(ctx context.Context, cfg config.Config) (err error) {
 			IdempotencyTTL:  cfg.IdempotencyTTL,
 			HoldTTLOverride: cfg.HoldTTLOverride,
 			Wallet:          wallet,
+			Notifier:        walletNotify,
 			Notices:         notices,
 			Metrics:         metrics,
 		},
@@ -134,6 +135,7 @@ func Run(ctx context.Context, cfg config.Config) (err error) {
 		customers,
 		store,
 		workers,
+		allocationUC,
 	)
 
 	if cfg.Seed {

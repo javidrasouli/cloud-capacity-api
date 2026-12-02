@@ -38,6 +38,7 @@ type Administration interface {
 	GetCustomer(ctx context.Context, id string) (model.Customer, model.Contract, error)
 	PutContract(ctx context.Context, contract model.Contract) (model.Contract, error)
 	Sweep(ctx context.Context, limit int) (int, error)
+	Release(ctx context.Context, in LifecycleInput) (Result, error)
 }
 
 type Readiness interface {
@@ -52,18 +53,13 @@ type HoldExpirer interface {
 	ExpireDueHold(ctx context.Context, id string) (bool, error)
 }
 
+// AllocationReleaser releases capacity after a worker has confirmed the external resource is gone.
 type AllocationReleaser interface {
-	Release(ctx context.Context, in LifecycleInput) (Result, error)
+	ReleaseMissing(ctx context.Context, in LifecycleInput) (Result, error)
 }
 
-// ActorReconciliation may release a committed allocation after lookup reports it missing.
+// ActorReconciliation releases a committed allocation after lookup reports it missing.
 const ActorReconciliation = "reconciliation-worker"
-
-// ActorWallet and ActorResourceService may release a committed allocation.
-const (
-	ActorWallet          = "wallet"
-	ActorResourceService = "resource-service"
-)
 
 type Call struct {
 	Actor     string

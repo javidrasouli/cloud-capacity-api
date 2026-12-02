@@ -92,12 +92,11 @@ func (c *apiClient) release(customerID, allocationID, idemKey string) httpResult
 	return c.do(req)
 }
 
-func (c *apiClient) internalRelease(customerID, allocationID, idemKey, actor string) httpResult {
+func (c *apiClient) adminRelease(customerID, allocationID, idemKey string) httpResult {
 	body, _ := json.Marshal(lifecycleBody{CustomerID: customerID})
-	req, _ := http.NewRequest(http.MethodPost, c.base+fmt.Sprintf("/internal/allocations/%s/release?lang=en", allocationID), bytes.NewReader(body))
+	req, _ := http.NewRequest(http.MethodPost, c.base+fmt.Sprintf("/v1/admin/allocations/%s/release?lang=en", allocationID), bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Idempotency-Key", idemKey)
-	req.Header.Set("X-Actor", actor)
 	return c.do(req)
 }
 

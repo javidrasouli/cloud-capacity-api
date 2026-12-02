@@ -17,6 +17,7 @@ type AdminUseCase struct {
 	customersRepo ports.CustomerRepository
 	queries       ports.CustomerQueries
 	sweeper       ports.Sweeper
+	allocations   *AllocationUseCase
 }
 
 func NewAdminUseCase(
@@ -26,6 +27,7 @@ func NewAdminUseCase(
 	customers ports.CustomerRepository,
 	queries ports.CustomerQueries,
 	sweeper ports.Sweeper,
+	allocations *AllocationUseCase,
 ) *AdminUseCase {
 	return &AdminUseCase{
 		regionsRepo:   regions,
@@ -34,7 +36,15 @@ func NewAdminUseCase(
 		customersRepo: customers,
 		queries:       queries,
 		sweeper:       sweeper,
+		allocations:   allocations,
 	}
+}
+
+func (uc *AdminUseCase) Release(ctx context.Context, in ports.LifecycleInput) (ports.Result, error) {
+	ctx, span := tracer.Start(ctx, "admin.release")
+	defer span.End()
+
+	return uc.allocations.releaseForAdmin(ctx, in)
 }
 
 func (uc *AdminUseCase) Sweep(ctx context.Context, limit int) (int, error) {

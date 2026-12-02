@@ -138,7 +138,7 @@ func (w *Workers) reconcileOne(ctx context.Context, alloc model.Allocation) (rel
 		return false, true, nil
 	}
 	releaseCtx, releaseSpan := tracer.Start(ctx, "reconcile.release")
-	result, rerr := w.releaser.Release(releaseCtx, ports.LifecycleInput{
+	result, rerr := w.releaser.ReleaseMissing(releaseCtx, ports.LifecycleInput{
 		AllocationID:   alloc.ID,
 		CustomerID:     alloc.CustomerID,
 		IdempotencyKey: fmt.Sprintf("reconcile-release:%s", alloc.ID),
